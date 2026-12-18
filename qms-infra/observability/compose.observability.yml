@@ -1,0 +1,42 @@
+# 100% Apache 2.0 Observability Profile (ZERO AGPLv3 dependencies in default shipping bundle)
+# Prometheus (Apache 2.0) + Alertmanager (Apache 2.0) + OpenTelemetry Collector (Apache 2.0)
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - oneqms_promdata:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - oneqms-net
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    networks:
+      - oneqms-net
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    restart: unless-stopped
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    networks:
+      - oneqms-net
+
+networks:
+  oneqms-net:
+    name: oneqms-net
+    external: true
+
+volumes:
+  oneqms_promdata:

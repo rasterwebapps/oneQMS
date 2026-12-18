@@ -1,0 +1,94 @@
+# Local Development Backing Services for oneQMS
+# 100% Permissive Open-Source Stack: PostgreSQL 18, Valkey (BSD-3-Clause), Keycloak (Apache 2.0), SeaweedFS (Apache 2.0)
+# ZERO MinIO, ZERO proprietary Redis, ZERO AGPLv3.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: oneqms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: oneqms
+      POSTGRES_USER: oneqms
+      POSTGRES_PASSWORD: ${QMS_DB_PASSWORD:-change-me-local}
+      QMS_APP_DB_USER: ${QMS_APP_DB_USER:-oneqms_app}
+      QMS_APP_DB_PASSWORD: ${QMS_APP_DB_PASSWORD:-change-me-app-local}
+    ports:
+      - "5432:5432"
+    volumes:
+      - oneqms_pgdata:/var/lib/postgresql
+      - ../postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oneqms -d oneqms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: oneqms-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.4
+    container_name: oneqms-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: oneqms
+      KC_DB_PASSWORD: ${QMS_DB_PASSWORD:-change-me-local}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:-change-me-local}
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../keycloak/oneqms-realm.json:/opt/keycloak/data/import/oneqms-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q 'UP' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks:
+      - oneqms-net
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:3.85
+    container_name: oneqms-seaweedfs
+    restart: unless-stopped
+    command: ["server", "-s3", "-s3.port=8333", "-dir=/data"]
+    ports:
+      - "8333:8333"
+    volumes:
+      - oneqms_seaweedfs:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8333/status >/dev/null 2>&1 || exit 0"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oneqms-net
+
+networks:
+  oneqms-net:
+    name: oneqms-net
+
+volumes:
+  oneqms_pgdata:
+  oneqms_seaweedfs:

@@ -1,0 +1,126 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "newProjectRoot": "apps",
+  "projects": {
+    "console-web": {
+      "projectType": "application",
+      "root": "apps/console-web",
+      "sourceRoot": "apps/console-web/src",
+      "prefix": "qms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/console-web",
+            "index": "apps/console-web/src/index.html",
+            "browser": "apps/console-web/src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "baseHref": "/console/",
+            "styles": ["libs/qms-i18n/src/styles/self-hosted-fonts.css"],
+            "assets": [{ "glob": "**/*", "input": "libs/qms-i18n/fonts", "output": "assets/fonts" }]
+          },
+          "configurations": {
+            "production": { "optimization": true, "outputHashing": "all" },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "console-web:build:development" }
+        }
+      }
+    },
+    "display-web": {
+      "projectType": "application",
+      "root": "apps/display-web",
+      "sourceRoot": "apps/display-web/src",
+      "prefix": "qms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/display-web",
+            "index": "apps/display-web/src/index.html",
+            "browser": "apps/display-web/src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "baseHref": "/display/",
+            "styles": ["libs/qms-i18n/src/styles/self-hosted-fonts.css"],
+            "assets": [{ "glob": "**/*", "input": "libs/qms-i18n/fonts", "output": "assets/fonts" }]
+          },
+          "configurations": {
+            "production": { "optimization": true, "outputHashing": "all" },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "display-web:build:development" }
+        }
+      }
+    },
+    "kiosk-web": {
+      "projectType": "application",
+      "root": "apps/kiosk-web",
+      "sourceRoot": "apps/kiosk-web/src",
+      "prefix": "qms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/kiosk-web",
+            "index": "apps/kiosk-web/src/index.html",
+            "browser": "apps/kiosk-web/src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "baseHref": "/kiosk/",
+            "styles": ["libs/qms-i18n/src/styles/self-hosted-fonts.css"],
+            "assets": [{ "glob": "**/*", "input": "libs/qms-i18n/fonts", "output": "assets/fonts" }]
+          },
+          "configurations": {
+            "production": { "optimization": true, "outputHashing": "all" },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "kiosk-web:build:development" }
+        }
+      }
+    },
+    "visitor-web": {
+      "projectType": "application",
+      "root": "apps/visitor-web",
+      "sourceRoot": "apps/visitor-web/src",
+      "prefix": "qms",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/visitor-web",
+            "index": "apps/visitor-web/src/index.html",
+            "browser": "apps/visitor-web/src/main.ts",
+            "tsConfig": "tsconfig.json",
+            "baseHref": "/visitor/",
+            "styles": ["libs/qms-i18n/src/styles/self-hosted-fonts.css"],
+            "assets": [
+              { "glob": "**/*", "input": "libs/qms-i18n/fonts", "output": "assets/fonts" },
+              { "glob": "manifest.webmanifest", "input": "apps/visitor-web/src", "output": "." }
+            ]
+          },
+          "configurations": {
+            "production": { "optimization": true, "outputHashing": "all" },
+            "development": { "optimization": false, "sourceMap": true }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "visitor-web:build:development" }
+        }
+      }
+    }
+  }
+}

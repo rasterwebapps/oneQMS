@@ -1,0 +1,77 @@
+spring:
+  application:
+    name: oneqms-core-api
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${QMS_DB_URL:jdbc:postgresql://localhost:5432/oneqms}
+    username: ${QMS_DB_USER:oneqms_app}
+    password: ${QMS_DB_PASSWORD:change-me-app-local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    user: ${QMS_FLYWAY_USER:${QMS_DB_USER:oneqms}}
+    password: ${QMS_FLYWAY_PASSWORD:${QMS_DB_PASSWORD:change-me-local}}
+    locations: classpath:db/migration
+  data:
+    redis:
+      # Valkey (BSD-3-Clause) — Redis-protocol compatible, ephemeral Pub/Sub & rate-limits only
+      host: ${QMS_VALKEY_HOST:localhost}
+      port: ${QMS_VALKEY_PORT:6379}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${QMS_OIDC_ISSUER_URI:http://localhost:8081/realms/oneqms}
+
+qms:
+  features:
+    # DEC-16: Keep Phase 4 growth endpoints toggleable during Release 1 QA/UAT
+    phase4-enabled: ${QMS_PHASE4_ENABLED:false}
+  transport:
+    # Production default: HTTPS_STRICT. Plain HTTP permitted ONLY via explicit INTERNAL_HTTP_APPROVED (DEC-12)
+    mode: ${QMS_TRANSPORT_MODE:HTTPS_STRICT}
+  cors:
+    allowed-origins: ${QMS_CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8080,https://localhost:8443}
+  storage:
+    # LOCAL_VOLUME (default DM-B) | S3_COMPATIBLE (SeaweedFS Apache 2.0 / Cloud S3)
+    provider: ${QMS_STORAGE_PROVIDER:LOCAL_VOLUME}
+    local-root: ${QMS_STORAGE_LOCAL_ROOT:/var/lib/oneqms/storage}
+    s3:
+      endpoint: ${QMS_STORAGE_S3_ENDPOINT:http://localhost:8333}
+      bucket: ${QMS_STORAGE_S3_BUCKET:oneqms-media}
+      region: ${QMS_STORAGE_S3_REGION:us-east-1}
+      access-key: ${QMS_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${QMS_STORAGE_S3_SECRET_KEY:}
+  audio:
+    # TWO_CHUNK_PREWARMED_NEURAL | FULL_SENTENCE_ON_THE_FLY_CACHED | CUSTOM_STUDIO_UPLOAD
+    default-mode: ${QMS_AUDIO_MODE:TWO_CHUNK_PREWARMED_NEURAL}
+    sidecar-url: ${QMS_TTS_SIDECAR_URL:http://localhost:5002}
+    sidecar-http-enabled: ${QMS_AUDIO_SIDECAR_HTTP_ENABLED:false}
+    fallback-language: en
+  webhooks:
+    # Server-controlled SSRF policy: clients NEVER specify allow-listed LAN hosts (INT-WH-004)
+    allow-lan-dm-b: ${QMS_WEBHOOKS_ALLOW_LAN_DM_B:false}
+    allowed-lan-hosts: ${QMS_WEBHOOKS_ALLOWED_LAN_HOSTS:}
+  privacy:
+    pii-master-key: ${QMS_PRIVACY_PII_MASTER_KEY:dev-only-change-in-prod-32-byte-pii-aes-key}
+    contact-pii-retention-days: ${QMS_PRIVACY_CONTACT_PII_RETENTION_DAYS:30}
+    fail-fast-on-dev-secrets: ${QMS_FAIL_FAST_ON_DEV_SECRETS:false}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true

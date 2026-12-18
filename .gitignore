@@ -1,0 +1,42 @@
+# Gradle & Java
+.gradle/
+build/
+out/
+*.class
+*.jar
+*.war
+*.ear
+!gradle/wrapper/gradle-wrapper.jar
+
+# Node & Angular
+node_modules/
+dist/
+.angular/
+coverage/
+*.tsbuildinfo
+
+# Environment, Secrets & Private Keys (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.crt
+*license*.json
+!docs/**
+
+# Local Storage & Runtime Data
+.local-storage/
+pgdata/
+valkey-data/
+seaweedfs-data/
+
+# IDEs & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

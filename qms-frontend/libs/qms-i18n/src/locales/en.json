@@ -1,0 +1,21 @@
+{
+  "app.title": "oneQMS",
+  "display.nowCalling": "Now Calling",
+  "display.token": "Token",
+  "display.counter": "Counter",
+  "display.pleaseProceed": "Please proceed to",
+  "display.waiting": "Waiting",
+  "display.emergency": "URGENT ANNOUNCEMENT",
+  "display.promoMuted": "Promotional audio muted during call",
+  "kiosk.welcome": "Welcome — Select a Service",
+  "kiosk.selectLanguage": "Select Language",
+  "kiosk.printTicket": "Print Token",
+  "kiosk.checkInAppointment": "Appointment Check-In",
+  "kiosk.printing": "Printing your token...",
+  "kiosk.ticketIssued": "Your Token Number",
+  "operator.callNext": "Call Next",
+  "operator.recall": "Recall",
+  "operator.complete": "Complete",
+  "operator.noShow": "No-Show",
+  "operator.requestLangChange": "Request Display Language Change"
+}

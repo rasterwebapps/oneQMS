@@ -1,0 +1,21 @@
+{
+  "app.title": "oneQMS",
+  "display.nowCalling": "ഇപ്പോൾ വിളിക്കുന്നു",
+  "display.token": "ടോക്കൺ",
+  "display.counter": "കൗണ്ടർ",
+  "display.pleaseProceed": "ദയവായി പോകുക",
+  "display.waiting": "കാത്തിരിക്കുന്നു",
+  "display.emergency": "അടിയന്തര അറിയിപ്പ്",
+  "display.promoMuted": "വിളിക്കുമ്പോൾ പരസ്യ ശബ്ദം നിശബ്ദമാക്കി",
+  "kiosk.welcome": "സ്വാഗതം — സേവനം തിരഞ്ഞെടുക്കുക",
+  "kiosk.selectLanguage": "ഭാഷ തിരഞ്ഞെടുക്കുക",
+  "kiosk.printTicket": "ടോക്കൺ പ്രിന്റ് ചെയ്യുക",
+  "kiosk.checkInAppointment": "അപ്പോയിന്റ്മെന്റ് ചെക്ക്-ഇൻ",
+  "kiosk.printing": "നിങ്ങളുടെ ടോക്കൺ പ്രിന്റ് ചെയ്യുന്നു...",
+  "kiosk.ticketIssued": "നിങ്ങളുടെ ടോക്കൺ നമ്പർ",
+  "operator.callNext": "അടുത്തത് വിളിക്കുക",
+  "operator.recall": "വീണ്ടും വിളിക്കുക",
+  "operator.complete": "പൂർത്തിയാക്കുക",
+  "operator.noShow": "ഹാജരാകാത്തത്",
+  "operator.requestLangChange": "ഡിസ്പ്ലേ ഭാഷ മാറ്റാൻ അഭ്യർത്ഥിക്കുക"
+}

@@ -1,0 +1,137 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oneqms.coreApiName" . }}
+  labels:
+    app: {{ include "oneqms.coreApiName" . }}
+spec:
+  replicas: {{ .Values.coreApi.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "oneqms.coreApiName" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "oneqms.coreApiName" . }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: core-api
+          image: "{{ .Values.coreApi.image.repository }}:{{ .Values.coreApi.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: QMS_TRANSPORT_MODE
+              value: "{{ .Values.coreApi.transportMode }}"
+            - name: QMS_STORAGE_PROVIDER
+              value: "{{ .Values.coreApi.storageProvider }}"
+            - name: QMS_STORAGE_S3_ENDPOINT
+              value: "{{ .Values.coreApi.s3.endpoint }}"
+            - name: QMS_STORAGE_S3_BUCKET
+              value: "{{ .Values.coreApi.s3.bucket }}"
+            - name: QMS_STORAGE_S3_REGION
+              value: "{{ .Values.coreApi.s3.region }}"
+            - name: QMS_OIDC_ISSUER_URI
+              value: "{{ .Values.oidc.issuerUri }}"
+            {{- if .Values.oidc.jwkSetUri }}
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: "{{ .Values.oidc.jwkSetUri }}"
+            {{- end }}
+            - name: QMS_VALKEY_HOST
+              value: "{{ .Values.valkey.host }}"
+            - name: QMS_VALKEY_PORT
+              value: "{{ .Values.valkey.port }}"
+            - name: QMS_TTS_SIDECAR_URL
+              value: "{{ .Values.coreApi.audio.sidecarUrl }}"
+            - name: QMS_AUDIO_SIDECAR_HTTP_ENABLED
+              value: "{{ .Values.coreApi.audio.sidecarHttpEnabled }}"
+            - name: QMS_CORS_ALLOWED_ORIGINS
+              value: "{{ .Values.coreApi.corsAllowedOrigins }}"
+            - name: QMS_DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.dbCredentials }}
+                  key: jdbc-url
+            - name: QMS_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.dbCredentials }}
+                  key: username
+            - name: QMS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.dbCredentials }}
+                  key: password
+            - name: QMS_FLYWAY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.dbCredentials }}
+                  key: flyway-username
+                  optional: true
+            - name: QMS_FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.dbCredentials }}
+                  key: flyway-password
+                  optional: true
+            - name: QMS_STORAGE_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.s3Credentials }}
+                  key: access-key
+            - name: QMS_STORAGE_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.s3Credentials }}
+                  key: secret-key
+            - name: QMS_PRIVACY_PII_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.cryptoSecrets }}
+                  key: pii-master-key
+            - name: ONEQMS_VISITOR_QR_ROTATING_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.cryptoSecrets }}
+                  key: qr-rotating-secret
+            - name: ONEQMS_VISITOR_PASS_SIGNING_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.cryptoSecrets }}
+                  key: visitor-pass-signing-secret
+          volumeMounts:
+            - name: tmp-dir
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health/live
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 25
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 768Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp-dir
+          emptyDir: {}

@@ -1,0 +1,72 @@
+// 9-Stage Security-First CI/CD Pipeline (DEV-002, AC-14, AC-24)
+pipeline {
+    agent any
+
+    environment {
+        QMS_VERSION = "${env.BUILD_NUMBER ?: '1.0.0'}"
+    }
+
+    stages {
+        stage('1. Checkout & Toolchain') {
+            steps {
+                sh 'java -version && node -v && python3 --version'
+            }
+        }
+        stage('2. Backend Build, Modulith, ArchUnit, AC-14 & License Gate') {
+            steps {
+                dir('qms-backend') {
+                    sh './gradlew check licenseHygieneCheck openApiContractCheck --no-daemon'
+                }
+            }
+        }
+        stage('3. PostgreSQL 18 Integration & Concurrency Tests (Testcontainers)') {
+            steps {
+                dir('qms-backend') {
+                    sh './gradlew :qms-core-api:integrationTest --no-daemon'
+                }
+            }
+        }
+        stage('4. Frontend, WCAG, Device Agent & Offline TTS Suites') {
+            steps {
+                sh 'node --test qms-frontend/libs/qms-i18n/test/*.test.mjs qms-frontend/tests/*.test.mjs'
+                sh 'node --test qms-device-agent/test/*.test.mjs'
+                sh 'python3 -m unittest discover -s qms-tts-sidecar/tests -t qms-tts-sidecar -v'
+            }
+        }
+        stage('5. Mock Host Integration & License Hygiene Verification') {
+            steps {
+                sh 'node --test qms-infra/qa/mock-host-harness.test.mjs'
+                sh '! grep -RniE "minio/minio|image:[[:space:]]*redis:" qms-infra/docker-compose qms-infra/helm'
+            }
+        }
+        stage('6. OCI Image Build & Non-Root Verification') {
+            steps {
+                sh "docker build -f qms-backend/Dockerfile.core-api -t oneqms/core-api:${QMS_VERSION} qms-backend"
+                sh "docker build -f qms-backend/Dockerfile.realtime-gateway -t oneqms/realtime-gateway:${QMS_VERSION} qms-backend"
+                sh "docker build -f qms-frontend/Dockerfile -t oneqms/frontend:${QMS_VERSION} qms-frontend"
+                sh "docker build -f qms-tts-sidecar/Dockerfile -t oneqms/tts-sidecar:${QMS_VERSION} qms-tts-sidecar"
+            }
+        }
+        stage('7. Trivy Zero-Critical CVE & SBOM Scan (All 4 Images)') {
+            steps {
+                sh """
+                  for img in core-api realtime-gateway frontend tts-sidecar; do
+                    trivy image --exit-code 1 --severity CRITICAL oneqms/\${img}:${QMS_VERSION}
+                    trivy image --format cyclonedx --output sbom-\${img}.json oneqms/\${img}:${QMS_VERSION}
+                  done
+                """
+            }
+        }
+        stage('8. Staging Smoke & k6 5x RD-1 Load Gate') {
+            steps {
+                sh 'k6 run --vus 50 --duration 60s qms-infra/qa/k6-rd1-5x-load.js'
+            }
+        }
+        stage('9. Production Rollout Approval') {
+            steps {
+                input message: 'Promote verified immutable OCI digest to Production?'
+                sh 'helm upgrade --install oneqms qms-infra/helm/oneqms --atomic --wait'
+            }
+        }
+    }
+}

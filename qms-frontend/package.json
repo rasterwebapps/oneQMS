@@ -1,0 +1,35 @@
+{
+  "name": "oneqms-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start:console": "ng serve console-web --port 4200",
+    "start:display": "ng serve display-web --port 4201",
+    "start:kiosk": "ng serve kiosk-web --port 4202",
+    "start:visitor": "ng serve visitor-web --port 4203",
+    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test:ci": "node --test libs/qms-i18n/test/*.test.mjs tests/*.test.mjs",
+    "test:angular": "ng test --watch=false",
+    "build": "ng build console-web && ng build display-web && ng build kiosk-web && ng build visitor-web",
+    "test:a11y": "node --test tests/a11y-wcag-audit.test.mjs",
+    "e2e": "playwright test",
+    "generate:api": "openapi-generator-cli generate -i ../docs/contracts/openapi.yaml -g typescript-angular -o libs/qms-api-client/src/generated"
+  },
+  "dependencies": {
+    "@angular/common": "^22.0.0",
+    "@angular/compiler": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "@angular/forms": "^22.0.0",
+    "@angular/platform-browser": "^22.0.0",
+    "@angular/router": "^22.0.0",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.0.0",
+    "@angular/cli": "^22.0.0",
+    "@angular/compiler-cli": "^22.0.0",
+    "@playwright/test": "^1.51.0",
+    "typescript": "^6.0.0"
+  }
+}

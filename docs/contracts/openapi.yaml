@@ -1,0 +1,646 @@
+openapi: 3.1.0
+info:
+  title: oneQMS Centralized Queue & Token Management API
+  version: 1.0.0
+  description: |
+    Security-first, multi-tenant, domain-agnostic Queue & Token Management REST API (Phases 0–4).
+    - Deny-by-Default (AC-14): Every endpoint requires OAuth 2.0 Bearer JWT from Keycloak except
+      `/health/live` and signed/rate-limited Phase 4 `/public/visitor/*` endpoints.
+    - Tenant isolation (AC-10): Tenant ID is extracted strictly from verified JWT claims.
+    - Unknown JSON properties are rejected (fail-on-unknown-properties=true).
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host:
+        default: qms.local
+security:
+  - oauth2Bearer: []
+
+paths:
+  /health/live:
+    get:
+      operationId: healthLive
+      summary: Minimal liveness probe (FR-SEC-012)
+      security: []
+      responses:
+        '200':
+          description: Service alive
+
+  /ws/ticket:
+    post:
+      operationId: issueWsTicket
+      summary: Exchange Bearer/Device JWT for a single-use 30s WebSocket ticket (INT-WS-002)
+      responses:
+        '200':
+          description: Single-use ticket issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicketResponse'
+        '401':
+          $ref: '#/components/responses/ProblemError'
+
+  /clients:
+    post:
+      operationId: registerApiClient
+      summary: Register host application client in PENDING state (FR-SEC-001)
+      responses:
+        '201':
+          description: Pending API client created
+    get:
+      operationId: listApiClients
+      summary: List API clients for current tenant
+      responses:
+        '200':
+          description: Client list
+
+  /clients/{publicId}/approve:
+    post:
+      operationId: approveApiClient
+      summary: Approve API client (enforces four-eyes approval for high-risk scopes)
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Client approval recorded
+
+  /clients/{publicId}/revoke:
+    post:
+      operationId: revokeApiClient
+      summary: Revoke API client and disconnect active WS sessions within 10s (AC-13)
+      parameters:
+        - name: publicId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Client revoked
+
+  /sites:
+    get:
+      operationId: listSites
+      summary: List sites for authenticated tenant
+      responses:
+        '200':
+          description: Site list
+    post:
+      operationId: createSite
+      summary: Create a site with IANA timezone and rollover time
+      responses:
+        '201':
+          description: Site created
+
+  /sites/{siteId}/zones:
+    get:
+      operationId: listZones
+      summary: List zones for a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Zone list
+    post:
+      operationId: createZone
+      summary: Create a zone in a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Zone created
+
+  /sites/{siteId}/services:
+    get:
+      operationId: listServices
+      summary: List services for a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Service list
+    post:
+      operationId: createService
+      summary: Create a service in a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Service created
+
+  /sites/{siteId}/service-points:
+    get:
+      operationId: listServicePoints
+      summary: List service points (counters/rooms) for a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Service point list
+    post:
+      operationId: createServicePoint
+      summary: Create a service point in a site
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Service point created
+
+  /sites/{siteId}/tokens:
+    post:
+      operationId: issueToken
+      summary: Issue walk-in or Global token with fast ~500B printPayload (AC-01, AC-02, GAP-06, GAP-10)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+        - name: includeRenderedTicket
+          in: query
+          schema: { type: string, enum: [html, png] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueTokenRequest'
+      responses:
+        '201':
+          description: Token issued
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /tokens/{tokenId}/ticket.png:
+    get:
+      operationId: getRenderedTicketPng
+      summary: Download headless monochrome PNG thermal ticket (GAP-10)
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Monochrome PNG binary
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+
+  /sites/{siteId}/global-token-policy:
+    patch:
+      operationId: updateGlobalTokenPolicy
+      summary: Toggle Global Token Mode with MFA + Mid-Day Active Token Guard (DEC-05, GAP-08)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGlobalPolicyRequest'
+      responses:
+        '200':
+          description: Policy updated or scheduled for NEXT_ROLLOVER
+        '409':
+          $ref: '#/components/responses/ProblemError'
+
+  /service-points/{servicePointId}/call-next:
+    post:
+      operationId: operatorCallNext
+      summary: Atomic FOR UPDATE SKIP LOCKED call-next with optional single-call language override (AC-04, GAP-01, GAP-02)
+      parameters:
+        - name: servicePointId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-Acted-By-User
+          in: header
+          description: Optional external user ID for headless host proxy callers holding SCOPE_queue:operate:proxy
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallNextRequest'
+      responses:
+        '200':
+          description: Next eligible stage claimed
+        '204':
+          description: Queue empty
+
+  /stages/{stageId}/recall:
+    post:
+      operationId: recallStage
+      summary: Recall a CALLED token stage with optional single-call language override
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage recalled
+
+  /stages/{stageId}/start:
+    post:
+      operationId: startStageServing
+      summary: Transition CALLED stage to SERVING
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage serving
+
+  /stages/{stageId}/hold:
+    post:
+      operationId: holdStage
+      summary: Transition CALLED/SERVING stage to ON_HOLD
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage placed on hold
+
+  /stages/{stageId}/complete:
+    post:
+      operationId: completeStage
+      summary: Complete active stage and advance multi-service or forward-back journey
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage completed
+
+  /stages/{stageId}/skip:
+    post:
+      operationId: skipStage
+      summary: Skip a CALLED stage
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage skipped
+
+  /stages/{stageId}/no-show:
+    post:
+      operationId: markNoShowStage
+      summary: Mark a CALLED or SKIPPED stage as NO_SHOW
+      parameters:
+        - name: stageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Stage marked NO_SHOW
+
+  /displays/{displayId}/languages:
+    patch:
+      operationId: updateDisplayLanguagesDirect
+      summary: Direct per-TDU synced language update (TENANT_ADMIN / SITE_MANAGER)
+      parameters:
+        - name: displayId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Display languages updated
+
+  /displays/language-requests:
+    get:
+      operationId: listPendingDisplayLanguageRequests
+      summary: List pending operator TDU language change requests
+      responses:
+        '200':
+          description: Pending requests
+
+  /displays/{displayId}/language-requests:
+    post:
+      operationId: requestDisplayLanguageChange
+      summary: Operator 1-click TDU display language change request (FR-OPR-011)
+      parameters:
+        - name: displayId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Language request submitted for Site Manager approval
+
+  /displays/language-requests/{requestId}/approve:
+    post:
+      operationId: approveDisplayLanguageRequest
+      summary: 1-click approval of operator TDU language change request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Approved
+
+  /displays/language-requests/{requestId}/reject:
+    post:
+      operationId: rejectDisplayLanguageRequest
+      summary: Reject operator TDU language change request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Rejected
+
+  /devices/{deviceId}/telemetry:
+    post:
+      operationId: ingestDeviceTelemetry
+      summary: Ingest printer PAPER_LOW/PAPER_OUT/COVER_OPEN hardware telemetry (AC-20)
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202':
+          description: Telemetry accepted
+
+  /sites/{siteId}/appointments/checkin:
+    post:
+      operationId: checkInAppointment
+      summary: Idempotent appointment punctuality check-in (FR-APT-002)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckInAppointmentRequest'
+      responses:
+        '200':
+          description: Appointment checked in
+
+  /webhooks:
+    post:
+      operationId: createWebhookSubscription
+      summary: Register HMAC-SHA256 signed webhook subscription with server-enforced SSRF validation (INT-WH-001..004)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookRequest'
+      responses:
+        '201':
+          description: Subscription created
+    get:
+      operationId: listWebhookSubscriptions
+      summary: List outbound webhook subscriptions for current tenant
+      responses:
+        '200':
+          description: Subscription list
+
+  /announcements/broadcast:
+    post:
+      operationId: triggerEmergencyBroadcast
+      summary: Publish <2s full-screen emergency broadcast pausing promotional videos (FR-DSP-009)
+      responses:
+        '201':
+          description: Broadcast published
+
+  /announcements/{broadcastId}/clear:
+    post:
+      operationId: clearEmergencyBroadcast
+      summary: Clear an active emergency broadcast
+      parameters:
+        - name: broadcastId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Broadcast cleared
+
+  /reports/catalog:
+    get:
+      operationId: listMisReportCatalog
+      summary: List all 10 Release 1 pre-aggregated MIS reports (FR-RPT-001..009)
+      responses:
+        '200':
+          description: Report catalog
+
+  /reports/sites/{siteId}/summary:
+    get:
+      operationId: getSiteSummaryRollups
+      summary: Query pre-aggregated rollup_hourly_service_stats for a site and business date (DR-006)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Pre-aggregated site SLA summary rows
+
+  /reports/sites/{siteId}/export.csv:
+    get:
+      operationId: exportSiteSummaryCsv
+      summary: Export pre-aggregated site SLA rollups to RFC 4180 CSV
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: businessDate
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: CSV export
+
+  /reports/sla/export/{format}:
+    post:
+      operationId: exportSlaReport
+      summary: Export MIS SLA report with Red SLA breach highlighting in PDF, XLSX, DOCX, or CSV (AC-21)
+      parameters:
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [pdf, xlsx, docx, csv] }
+      responses:
+        '200':
+          description: Exported report binary
+
+  /sites/{siteId}/backup:
+    post:
+      operationId: exportPerSiteLogicalBackup
+      summary: Export tenant/site-scoped logical backup JSON (GAP-09)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Logical site backup snapshot
+
+  /public/visitor/status:
+    get:
+      operationId: publicVisitorStatus
+      summary: Phase 4 signed & rate-limited live virtual queue status & ML ETA (FR-VQ-002)
+      security: []
+      parameters:
+        - name: pass
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Live token status & ETA
+
+  /public/visitor/feedback:
+    post:
+      operationId: publicVisitorFeedback
+      summary: Phase 4 signed & rate-limited post-service CSAT 1-5 rating submission (FR-FDB-001)
+      security: []
+      responses:
+        '200':
+          description: Feedback recorded
+
+  /edge/sync/batches:
+    post:
+      operationId: ingestHybridEdgeSyncBatch
+      summary: Phase 4 Hybrid Edge (DM-C) SHA-256 verified idempotent batch reconciliation
+      responses:
+        '200':
+          description: Batch reconciled
+
+components:
+  securitySchemes:
+    oauth2Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ProblemError:
+      description: RFC 9457 Problem Details error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    WsTicketResponse:
+      type: object
+      required: [ticket, expiresInSeconds, wsEndpoint, supportedSubProtocols]
+      properties:
+        ticket: { type: string }
+        expiresInSeconds: { type: integer }
+        wsEndpoint: { type: string }
+        supportedSubProtocols:
+          type: array
+          items: { type: string }
+    IssueTokenRequest:
+      type: object
+      required: [serviceIds]
+      properties:
+        serviceIds:
+          type: array
+          items: { type: string, format: uuid }
+        categoryWeight: { type: integer }
+        checkedInAppointment: { type: boolean }
+        emergency: { type: boolean }
+        preferredLanguage: { type: string }
+        sourceChannel: { type: string }
+        externalRef: { type: string }
+        numberScope: { type: string, enum: [SERVICE, SITE, GLOBAL] }
+        roaming: { type: boolean }
+    CallNextRequest:
+      type: object
+      properties:
+        completeCurrent: { type: boolean }
+        overrideLanguage: { type: string }
+    UpdateGlobalPolicyRequest:
+      type: object
+      required: [uniquenessScope, tokenPrefix, reason]
+      properties:
+        enabled: { type: boolean }
+        uniquenessScope: { type: string, enum: [SITE, TENANT] }
+        tokenPrefix: { type: string }
+        allowParallelQueues: { type: boolean }
+        allowMixedMode: { type: boolean }
+        executionMode: { type: string, enum: [IMMEDIATE_ONLY, AUTO_SCHEDULE_IF_ACTIVE, SCHEDULE_NEXT_ROLLOVER] }
+        forceBreakGlass: { type: boolean }
+        reason: { type: string }
+    CheckInAppointmentRequest:
+      type: object
+      required: [externalRef]
+      properties:
+        externalRef: { type: string }
+    CreateWebhookRequest:
+      type: object
+      required: [targetUrl, eventTypes, signingSecret]
+      properties:
+        targetUrl: { type: string, format: uri }
+        eventTypes:
+          type: array
+          items: { type: string }
+        signingSecret: { type: string }
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details error response (INT-API-003)
+      required: [type, title, status, errorCode, traceId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errorCode: { type: string }
+        traceId: { type: string }

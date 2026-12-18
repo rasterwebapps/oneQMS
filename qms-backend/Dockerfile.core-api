@@ -1,0 +1,31 @@
+# Multi-stage non-root OCI image for oneQMS Core API (DEC-01: Single Codebase for DM-A, DM-D, DM-B)
+FROM eclipse-temurin:25-jdk-alpine AS builder
+WORKDIR /workspace
+
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradle ./gradle
+COPY qms-core-api ./qms-core-api
+COPY qms-realtime-gateway ./qms-realtime-gateway
+COPY qms-arch-tests ./qms-arch-tests
+
+RUN chmod +x ./gradlew && ./gradlew :qms-core-api:bootJar --no-daemon -x test \
+    && rm -f qms-core-api/build/libs/*-plain.jar
+
+FROM eclipse-temurin:25-jre-alpine AS runtime
+RUN apk add --no-cache fontconfig font-noto \
+    && addgroup -g 10001 -S qms && adduser -u 10001 -S qmsuser -G qms
+
+WORKDIR /app
+COPY --from=builder /workspace/qms-core-api/build/libs/qms-core-api-*.jar /app/app.jar
+RUN mkdir -p /var/lib/oneqms/storage && chown -R qmsuser:qms /app /var/lib/oneqms
+
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom" \
+    SERVER_PORT=8080
+
+USER qmsuser
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=25s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/api/v1/health/live || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
