@@ -37,6 +37,17 @@ public class WebhookSubscriptionService {
         String payloadJson
     ) {}
 
+    public record DlqDeliveryView(
+        long deliveryId,
+        long subscriptionId,
+        UUID eventId,
+        String eventType,
+        String targetUrl,
+        int attemptCount,
+        Integer lastHttpStatus,
+        Instant createdAt
+    ) {}
+
     private final WebhookSecurityValidator validator;
     private final WebhookPostgresRepository postgresRepository;
     private final AtomicLong seq = new AtomicLong(1);
@@ -107,6 +118,29 @@ public class WebhookSubscriptionService {
             }
         }
         return subscriptions.values().stream().filter(s -> s.tenantId() == tenantId).toList();
+    }
+
+    public List<DlqDeliveryView> listDlqDeliveries(long tenantId) {
+        if (postgresRepository == null) {
+            return List.of();
+        }
+        return postgresRepository.findDlqByTenant(tenantId).stream()
+            .map(r -> new DlqDeliveryView(
+                r.deliveryId(), r.subscriptionId(), r.eventId(), r.eventType(),
+                r.targetUrl(), r.attemptCount(), r.lastHttpStatus(), r.createdAt()
+            ))
+            .toList();
+    }
+
+    public Map<String, Object> replayDlqDelivery(long tenantId, long deliveryId) {
+        if (postgresRepository == null) {
+            throw QmsException.notFound("DELIVERY_NOT_FOUND", "Webhook delivery not found");
+        }
+        boolean requeued = postgresRepository.requeueDeliveryForReplay(tenantId, deliveryId);
+        if (!requeued) {
+            throw QmsException.notFound("DELIVERY_NOT_FOUND", "Webhook DLQ delivery not found: " + deliveryId);
+        }
+        return Map.of("deliveryId", deliveryId, "status", "RETRYING");
     }
 
     private static Set<String> parseJsonStringSet(String json) {

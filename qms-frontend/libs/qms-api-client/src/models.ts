@@ -227,3 +227,61 @@ export interface ProblemDetail {
   readonly errorCode?: string;
   readonly traceId?: string;
 }
+
+export interface FloorCounterStatusDto {
+  readonly servicePointPublicId: string;
+  readonly code: string;
+  readonly displayName: string;
+  readonly status: 'ACTIVE' | 'IDLE' | 'PAUSED' | 'OFFLINE';
+  readonly currentTokenNumber: string | null;
+  readonly waitingCount: number;
+  readonly maxWaitSeconds: number;
+  readonly slaWaitSeconds: number;
+  readonly slaBreached: boolean;
+}
+
+export interface FloorChatMessageDto {
+  readonly id: number;
+  readonly tenantId: number;
+  readonly siteId: number;
+  readonly roomId: string;
+  readonly senderId: string;
+  readonly senderRole: string;
+  readonly body: string;
+  readonly sentAt: string;
+}
+
+export interface ApiClientDto {
+  readonly id: number;
+  readonly publicId: string;
+  readonly name: string;
+  readonly ownerContact: string;
+  readonly environment: string;
+  readonly status: 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED';
+  readonly requestedScopes: readonly string[];
+  readonly approvedScopes?: readonly string[];
+  readonly createdBy?: string;
+}
+
+export interface LicenseStatusDto {
+  readonly tenantId: number;
+  readonly state: 'ACTIVE' | 'GRACE_PERIOD_WARNING' | 'EXPIRED_EXPANSION_BLOCKED' | 'CLOCK_ANOMALY_WARNING';
+  readonly enforced: boolean;
+  readonly maxSites: number;
+  readonly maxActiveServicePoints: number;
+  readonly enabledFeatures: readonly string[];
+  readonly validUntil: string | null;
+  readonly graceDays: number;
+  readonly lastSeenUtc: string | null;
+}
+
+export interface WebhookDlqDeliveryDto {
+  readonly deliveryId: number;
+  readonly subscriptionId: number;
+  readonly eventId: string;
+  readonly eventType: string;
+  readonly targetUrl: string;
+  readonly attemptCount: number;
+  readonly lastHttpStatus: number | null;
+  readonly createdAt: string;
+}

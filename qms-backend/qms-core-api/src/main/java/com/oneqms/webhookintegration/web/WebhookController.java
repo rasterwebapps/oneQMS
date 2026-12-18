@@ -2,12 +2,14 @@ package com.oneqms.webhookintegration.web;
 
 import com.oneqms.shared.TenantContext;
 import com.oneqms.webhookintegration.WebhookSubscriptionService;
+import com.oneqms.webhookintegration.WebhookSubscriptionService.DlqDeliveryView;
 import com.oneqms.webhookintegration.WebhookSubscriptionService.SubscriptionView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -75,5 +78,17 @@ public class WebhookController {
     @PreAuthorize("hasAnyRole('PLATFORM_ADMIN','TENANT_ADMIN','AUDITOR') or hasAuthority('SCOPE_config:admin')")
     public List<SubscriptionView> list() {
         return webhookService.listByTenant(TenantContext.requireTenantId());
+    }
+
+    @GetMapping("/deliveries/dlq")
+    @PreAuthorize("hasAnyRole('PLATFORM_ADMIN','TENANT_ADMIN','SITE_MANAGER','AUDITOR') or hasAuthority('SCOPE_config:admin')")
+    public List<DlqDeliveryView> listDlq() {
+        return webhookService.listDlqDeliveries(TenantContext.requireTenantId());
+    }
+
+    @PostMapping("/deliveries/{deliveryId}/replay")
+    @PreAuthorize("hasAnyRole('PLATFORM_ADMIN','TENANT_ADMIN','SITE_MANAGER') or hasAuthority('SCOPE_config:admin')")
+    public Map<String, Object> replayDlq(@PathVariable long deliveryId) {
+        return webhookService.replayDlqDelivery(TenantContext.requireTenantId(), deliveryId);
     }
 }

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { QmsAuthPkceService } from '@oneqms/api-client';
+import { AdminSetupComponent } from './admin/admin-setup.component';
 import { TduLayoutStudioComponent } from './admin/tdu-layout-studio.component';
 import { DoctorRoomComponent } from './doctor/doctor-room.component';
 import { CentralHqComponent } from './hq/central-hq.component';
@@ -7,7 +8,7 @@ import { ManagerFloorViewComponent } from './manager/manager-floor-view.componen
 import { MisDashboardComponent } from './mis/mis-dashboard.component';
 import { OperatorConsoleComponent } from './operator/operator-console.component';
 
-type ConsoleTab = 'operator' | 'quick' | 'manager' | 'studio' | 'hq' | 'mis';
+type ConsoleTab = 'operator' | 'quick' | 'manager' | 'studio' | 'admin' | 'hq' | 'mis';
 
 @Component({
   selector: 'qms-console-root',
@@ -17,6 +18,7 @@ type ConsoleTab = 'operator' | 'quick' | 'manager' | 'studio' | 'hq' | 'mis';
     DoctorRoomComponent,
     ManagerFloorViewComponent,
     TduLayoutStudioComponent,
+    AdminSetupComponent,
     CentralHqComponent,
     MisDashboardComponent,
   ],
@@ -30,6 +32,7 @@ type ConsoleTab = 'operator' | 'quick' | 'manager' | 'studio' | 'hq' | 'mis';
           @if (canManageFloor()) {
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'manager'" (click)="activeTab.set('manager')">Floor &amp; Chat</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'studio'" (click)="activeTab.set('studio')">TDU &amp; Signage</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'admin'" (click)="activeTab.set('admin')">Admin &amp; Security</button>
           }
           @if (canAccessHq()) {
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'hq'" (click)="activeTab.set('hq')">Central HQ</button>
@@ -51,6 +54,7 @@ type ConsoleTab = 'operator' | 'quick' | 'manager' | 'studio' | 'hq' | 'mis';
           @case ('quick') { <qms-doctor-room /> }
           @case ('manager') { <qms-manager-floor-view /> }
           @case ('studio') { <qms-tdu-layout-studio /> }
+          @case ('admin') { <qms-admin-setup /> }
           @case ('hq') { <qms-central-hq /> }
           @case ('mis') { <qms-mis-dashboard /> }
         }

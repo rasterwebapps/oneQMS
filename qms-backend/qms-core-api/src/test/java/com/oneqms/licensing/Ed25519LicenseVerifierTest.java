@@ -66,4 +66,34 @@ class Ed25519LicenseVerifierTest {
         Instant rolledBack = now.minus(2, ChronoUnit.HOURS);
         assertThat(enforcer.evaluateStatus(license, rolledBack, now)).isEqualTo(LicenseState.CLOCK_ANOMALY_WARNING);
     }
+
+    @Test
+    void tenantConfigServiceHardBlocksSiteAndCounterCreationAboveLicensedCap() {
+        var audit = new com.oneqms.auditledger.AuditLedgerService();
+        var licenseSvc = new LicenseEnforcementService();
+        var configSvc = new com.oneqms.tenantconfig.TenantConfigService(audit, null, licenseSvc);
+
+        licenseSvc.registerTenantLicense(1L, new LicensePayload(
+            UUID.randomUUID(), 1, 1, Set.of("GLOBAL_TOKEN"),
+            Instant.now().plus(30, ChronoUnit.DAYS), 14
+        ));
+
+        var site = configSvc.createSite(1L, "HQ", "Main Site", "Asia/Kolkata", java.time.LocalTime.MIDNIGHT, "admin", "t1");
+        assertThatThrownBy(() -> configSvc.createSite(1L, "S2", "Second Site", "Asia/Kolkata", java.time.LocalTime.MIDNIGHT, "admin", "t2"))
+            .isInstanceOf(QmsException.class)
+            .satisfies(ex -> assertThat(((QmsException) ex).getErrorCode()).isEqualTo("LICENSE_LIMIT_EXCEEDED"));
+
+        var sp1 = configSvc.createServicePoint(
+            1L, site.publicId(), null, "SP-1", java.util.Map.of("en", "Counter 1"),
+            com.oneqms.tenantconfig.ConfigModels.HardwareType.HEADLESS_HOST, Set.of(1L)
+        );
+        assertThat(sp1.status()).isEqualTo(com.oneqms.tenantconfig.ConfigModels.ServicePointStatus.ACTIVE);
+
+        assertThatThrownBy(() -> configSvc.createServicePoint(
+            1L, site.publicId(), null, "SP-2", java.util.Map.of("en", "Counter 2"),
+            com.oneqms.tenantconfig.ConfigModels.HardwareType.HEADLESS_HOST, Set.of(1L)
+        ))
+            .isInstanceOf(QmsException.class)
+            .satisfies(ex -> assertThat(((QmsException) ex).getErrorCode()).isEqualTo("LICENSE_LIMIT_EXCEEDED"));
+    }
 }

@@ -111,4 +111,16 @@ public final class TokenModels {
         Map<String, Object> payload,
         Instant createdAt
     ) {}
+
+    public record FloorCounterStatusView(
+        UUID servicePointPublicId,
+        String code,
+        String displayName,
+        String status,
+        String currentTokenNumber,
+        int waitingCount,
+        long maxWaitSeconds,
+        int slaWaitSeconds,
+        boolean slaBreached
+    ) {}
 }

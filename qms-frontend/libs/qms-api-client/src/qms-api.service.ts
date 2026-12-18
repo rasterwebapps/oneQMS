@@ -3,10 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
   ActiveTokenSummary,
+  ApiClientDto,
   DisplayUnitProfile,
   EmergencyBroadcastDto,
+  FloorChatMessageDto,
+  FloorCounterStatusDto,
   GlobalTokenModeState,
   LanguageChangeRequestDto,
+  LicenseStatusDto,
   MisServiceRollup,
   OperatorCallNextRequest,
   ServiceCatalogItem,
@@ -14,6 +18,7 @@ import {
   SiteSummary,
   TokenIssueRequest,
   TokenIssueResponse,
+  WebhookDlqDeliveryDto,
   WsTicketResponse,
 } from './models';
 
@@ -247,6 +252,125 @@ export class QmsApiService {
 
   requestWsTicket(_channel?: string): Observable<WsTicketResponse> {
     return this.http.post<WsTicketResponse>(`${this.baseUrl}/ws/ticket`, {});
+  }
+
+  createSite(req: {
+    code: string;
+    name: string;
+    ianaTimezone: string;
+    businessDayRolloverTime?: string;
+  }): Observable<SiteSummary> {
+    return this.http.post<SiteSummary>(`${this.baseUrl}/sites`, req);
+  }
+
+  createService(
+    sitePublicId: string,
+    req: {
+      code: string;
+      namesI18n: Record<string, string>;
+      tokenPrefix: string;
+      slaWaitSec: number;
+      slaServiceSec: number;
+      internalHiddenOperator?: boolean;
+      internalHiddenDisplay?: boolean;
+    }
+  ): Observable<ServiceCatalogItem> {
+    return this.http.post<ServiceCatalogItem>(
+      `${this.baseUrl}/sites/${encodeURIComponent(sitePublicId)}/services`,
+      {
+        internalHiddenOperator: false,
+        internalHiddenDisplay: false,
+        ...req,
+      }
+    );
+  }
+
+  createServicePoint(
+    sitePublicId: string,
+    req: {
+      code: string;
+      displayNameI18n: Record<string, string>;
+      hardwareType: 'PC_BROWSER' | 'TABLET_PWA' | 'HEADLESS_HOST' | 'CALL_PAD';
+      mappedServiceIds: readonly number[];
+    }
+  ): Observable<ServicePointSummary> {
+    return this.http.post<ServicePointSummary>(
+      `${this.baseUrl}/sites/${encodeURIComponent(sitePublicId)}/service-points`,
+      req
+    );
+  }
+
+  updateServicePointStatus(
+    servicePointPublicId: string,
+    status: 'ACTIVE' | 'IDLE' | 'PAUSED' | 'OFFLINE',
+    breakReason?: string
+  ): Observable<ServicePointSummary> {
+    return this.http.patch<ServicePointSummary>(
+      `${this.baseUrl}/service-points/${encodeURIComponent(servicePointPublicId)}/status`,
+      { status, ...(breakReason ? { breakReason } : {}) }
+    );
+  }
+
+  getLicenseStatus(): Observable<LicenseStatusDto> {
+    return this.http.get<LicenseStatusDto>(`${this.baseUrl}/admin/license`);
+  }
+
+  listApiClients(): Observable<ApiClientDto[]> {
+    return this.http.get<ApiClientDto[]>(`${this.baseUrl}/clients`);
+  }
+
+  registerApiClient(req: {
+    name: string;
+    ownerContact: string;
+    environment: string;
+    requestedScopes: readonly string[];
+  }): Observable<ApiClientDto> {
+    return this.http.post<ApiClientDto>(`${this.baseUrl}/clients`, req);
+  }
+
+  approveApiClient(publicId: string): Observable<ApiClientDto> {
+    return this.http.post<ApiClientDto>(
+      `${this.baseUrl}/clients/${encodeURIComponent(publicId)}/approve`,
+      {}
+    );
+  }
+
+  revokeApiClient(publicId: string, reason: string): Observable<ApiClientDto> {
+    return this.http.post<ApiClientDto>(
+      `${this.baseUrl}/clients/${encodeURIComponent(publicId)}/revoke`,
+      { reason }
+    );
+  }
+
+  getSiteFloorStatus(sitePublicId: string): Observable<FloorCounterStatusDto[]> {
+    return this.http.get<FloorCounterStatusDto[]>(
+      `${this.baseUrl}/sites/${encodeURIComponent(sitePublicId)}/floor-status`
+    );
+  }
+
+  listFloorChat(sitePublicId: string, roomId = 'floor-general'): Observable<FloorChatMessageDto[]> {
+    return this.http.get<FloorChatMessageDto[]>(
+      `${this.baseUrl}/sites/${encodeURIComponent(sitePublicId)}/chat`,
+      { params: { roomId } }
+    );
+  }
+
+  postFloorChat(sitePublicId: string, body: string, roomId = 'floor-general'): Observable<FloorChatMessageDto> {
+    return this.http.post<FloorChatMessageDto>(
+      `${this.baseUrl}/sites/${encodeURIComponent(sitePublicId)}/chat`,
+      { roomId, body }
+    );
+  }
+
+  listWebhookDlq(): Observable<WebhookDlqDeliveryDto[]> {
+    return this.http.get<WebhookDlqDeliveryDto[]>(`${this.baseUrl}/webhooks/deliveries/dlq`);
+  }
+
+  replayWebhookDlq(deliveryId: number): Observable<Record<string, unknown>> {
+    return this.http.post<Record<string, unknown>>(
+      `${this.baseUrl}/webhooks/deliveries/${deliveryId}/replay`,
+      {}
+    );
   }
 
   private normalizeTokenIssueResponse(raw: Record<string, unknown>): TokenIssueResponse {

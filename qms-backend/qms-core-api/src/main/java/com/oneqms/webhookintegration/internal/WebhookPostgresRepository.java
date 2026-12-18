@@ -179,6 +179,59 @@ public class WebhookPostgresRepository {
             .list();
     }
 
+    public record DlqDeliveryRow(
+        long deliveryId,
+        long subscriptionId,
+        UUID eventId,
+        String eventType,
+        String targetUrl,
+        int attemptCount,
+        Integer lastHttpStatus,
+        Instant createdAt
+    ) {}
+
+    @Transactional(readOnly = true)
+    public java.util.List<DlqDeliveryRow> findDlqByTenant(long tenantId) {
+        rlsEnforcer.applyTenant(jdbcClient, tenantId);
+        return jdbcClient.sql("""
+            SELECT d.id, d.subscription_id, d.event_id, d.event_type, s.target_url,
+                   d.attempt_count, d.last_http_status, d.created_at
+            FROM webhook_deliveries d
+            JOIN webhook_subscriptions s ON s.id = d.subscription_id AND s.tenant_id = d.tenant_id
+            WHERE d.tenant_id = :tenantId AND d.status = 'DLQ'
+            ORDER BY d.created_at DESC
+            LIMIT 100
+            """)
+            .param("tenantId", tenantId)
+            .query((rs, n) -> new DlqDeliveryRow(
+                rs.getLong("id"),
+                rs.getLong("subscription_id"),
+                rs.getObject("event_id", UUID.class),
+                rs.getString("event_type"),
+                rs.getString("target_url"),
+                rs.getInt("attempt_count"),
+                rs.getObject("last_http_status", Integer.class),
+                rs.getTimestamp("created_at").toInstant()
+            ))
+            .list();
+    }
+
+    @Transactional
+    public boolean requeueDeliveryForReplay(long tenantId, long deliveryId) {
+        rlsEnforcer.applyTenant(jdbcClient, tenantId);
+        int updated = jdbcClient.sql("""
+            UPDATE webhook_deliveries
+            SET status = 'RETRYING',
+                attempt_count = 0,
+                next_retry_at = now()
+            WHERE id = :id AND tenant_id = :tenantId AND status IN ('DLQ', 'RETRYING')
+            """)
+            .param("id", deliveryId)
+            .param("tenantId", tenantId)
+            .update();
+        return updated > 0;
+    }
+
     private static String toJsonArray(Set<String> items) {
         if (items == null || items.isEmpty()) {
             return "[]";

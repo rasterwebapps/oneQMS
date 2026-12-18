@@ -10,10 +10,10 @@
 - **Product:** `oneQMS` — Centralized, Multi-Tenant, Domain-Agnostic Queue & Token Management Platform (Hospitals/OPDs, Banks, Retail, Hotels, Labs, Colleges, Government).
 - **Single Codebase, All Topologies (`DEC-01`):** Identical OCI container images serve **Cloud Multi-Tenant SaaS (`DM-A`)**, **Dedicated Cloud (`DM-D`)**, and **Zero-Internet Closed-LAN On-Premise (`DM-B`)** purely via configuration.
 - **Release 1 Scope (`DEC-16`):** Phases 0–3 (`P0` Security -> `P1` Core Queue/Global Tokens -> `P2` Real-Time/Displays/TTS/Kiosk/Operator -> `P3` Appointments/Webhooks/Manager/HQ/Signage/MIS/Closed-LAN `DM-B` Pilot). Phase 4 (`P4`: Virtual Queue PWA, Visitor SMS/WhatsApp/DLT, ML ETA, Feedback, Hybrid Edge `DM-C`, SDKs) is post-R1 growth.
-- **Authoritative Baseline Docs** *(currently in `/Users/sankarm/SANKARM/QMS/`; mirror into `docs/` during Phase 0)*:
-  - SRS v3.2 (All 16 Decisions Locked): `Centralized_QMS_Unified_SRS_v3.0.md`
-  - Gap & Impact Analysis (All 10 Gaps Locked): `QMS_SRS_v3.2_Gap_and_Impact_Analysis.md`
-  - Phase-by-Phase Plan (Phases 0–4): `QMS_Phase_by_Phase_Development_Plan.md`
+- **Authoritative Baseline Docs** *(mirrored into `docs/specs/`)*:
+  - SRS v3.2 (All 16 Decisions Locked): `docs/specs/Centralized_QMS_Unified_SRS_v3.0.md`
+  - Gap & Impact Analysis (All 10 Gaps Locked): `docs/specs/QMS_SRS_v3.2_Gap_and_Impact_Analysis.md`
+  - Phase-by-Phase Plan (Phases 0–4): `docs/specs/QMS_Phase_by_Phase_Development_Plan.md`
   - Architecture Decision Records (Phase 0+): `docs/adr/ADR-*.md`
 
 ---

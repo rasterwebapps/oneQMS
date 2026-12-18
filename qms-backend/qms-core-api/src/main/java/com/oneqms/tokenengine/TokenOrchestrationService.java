@@ -11,6 +11,7 @@ import com.oneqms.tenantconfig.ConfigModels.ServicePointView;
 import com.oneqms.tenantconfig.ConfigModels.ServiceView;
 import com.oneqms.tenantconfig.ConfigModels.SiteView;
 import com.oneqms.tenantconfig.TenantConfigService;
+import com.oneqms.tokenengine.TokenModels.FloorCounterStatusView;
 import com.oneqms.tokenengine.TokenModels.GlobalLookupSummary;
 import com.oneqms.tokenengine.TokenModels.GlobalTokenPolicy;
 import com.oneqms.tokenengine.TokenModels.NumberScope;
@@ -829,6 +830,69 @@ public class TokenOrchestrationService {
 
     public List<OutboxEventRecord> outboxEvents() {
         return List.copyOf(outboxEvents);
+    }
+
+    /**
+     * Live real-time Manager Floor View snapshot for a site (FR-MGR-001).
+     */
+    public List<FloorCounterStatusView> getSiteFloorStatus(long tenantId, UUID sitePublicId) {
+        SiteView site = configService.requireSite(tenantId, sitePublicId);
+        List<ServicePointView> servicePoints = configService.listServicePoints(tenantId, sitePublicId);
+        List<ServiceView> services = configService.listServices(tenantId, sitePublicId);
+        Map<Long, Integer> slaByServiceId = services.stream()
+            .collect(Collectors.toMap(ServiceView::id, ServiceView::slaWaitSec, (a, b) -> Math.min(a, b)));
+        Instant now = Instant.now();
+
+        List<FloorCounterStatusView> tiles = new ArrayList<>();
+        for (ServicePointView sp : servicePoints) {
+            String currentToken = stagesByPublicId.values().stream()
+                .filter(s -> s.siteId == site.id()
+                    && s.assignedServicePointId != null
+                    && s.assignedServicePointId == sp.id()
+                    && (s.status == StageStatus.CALLED || s.status == StageStatus.SERVING))
+                .map(s -> {
+                    MutableJourney j = journeysById.get(s.journeyId);
+                    return j != null ? j.tokenNumber : null;
+                })
+                .filter(t -> t != null && !t.isBlank())
+                .findFirst()
+                .orElse(null);
+
+            List<MutableStage> eligibleWaiting = stagesByPublicId.values().stream()
+                .filter(s -> {
+                    MutableJourney j = journeysById.get(s.journeyId);
+                    return j != null && j.tenantId == tenantId
+                        && s.siteId == site.id()
+                        && s.status == StageStatus.WAITING
+                        && (sp.mappedServiceIds().isEmpty() || sp.mappedServiceIds().contains(s.serviceId));
+                })
+                .toList();
+
+            long maxWaitSec = eligibleWaiting.stream()
+                .mapToLong(s -> Math.max(0L, java.time.Duration.between(s.enqueuedAt, now).getSeconds()))
+                .max()
+                .orElse(0L);
+
+            int slaTarget = sp.mappedServiceIds().stream()
+                .map(slaByServiceId::get)
+                .filter(v -> v != null && v > 0)
+                .min(Integer::compareTo)
+                .orElse(600);
+
+            String label = sp.displayNameI18n().getOrDefault("en", sp.code());
+            tiles.add(new FloorCounterStatusView(
+                sp.publicId(),
+                sp.code(),
+                label,
+                sp.status().name(),
+                currentToken,
+                eligibleWaiting.size(),
+                maxWaitSec,
+                slaTarget,
+                maxWaitSec > slaTarget
+            ));
+        }
+        return tiles;
     }
 
     private void reconcileJourney(MutableJourney journey) {

@@ -1,10 +1,15 @@
 # Non-root Offline Neural TTS Sidecar (GAP-03)
-# Runs 100% offline in Closed-LAN DM-B: Piper ONNX + AI4Bharat Indic-TTS + ffmpeg -16 LUFS
+# Runs 100% offline in Closed-LAN DM-B: Piper ONNX (MIT) + AI4Bharat Indic-TTS + ffmpeg -16 LUFS
 FROM python:3.12-slim
+
+ARG INSTALL_PIPER_RUNTIME=true
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
+    && if [ "${INSTALL_PIPER_RUNTIME}" = "true" ]; then \
+         pip install --no-cache-dir piper-tts onnxruntime; \
+       fi \
     && useradd --create-home --uid 10001 ttsuser
 
 WORKDIR /app

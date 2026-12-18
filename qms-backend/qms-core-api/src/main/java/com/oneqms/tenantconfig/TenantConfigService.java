@@ -1,6 +1,7 @@
 package com.oneqms.tenantconfig;
 
 import com.oneqms.auditledger.AuditLedgerService;
+import com.oneqms.licensing.LicenseEnforcementService;
 import com.oneqms.shared.QmsException;
 import com.oneqms.tenantconfig.ConfigModels.HardwareType;
 import com.oneqms.tenantconfig.ConfigModels.ServicePointStatus;
@@ -30,6 +31,7 @@ public class TenantConfigService {
 
     private final AuditLedgerService auditLedger;
     private final TenantConfigPostgresRepository postgresRepository;
+    private final LicenseEnforcementService licenseEnforcement;
     private final AtomicLong seq = new AtomicLong(1);
     private final Map<UUID, SiteView> sites = new ConcurrentHashMap<>();
     private final Map<UUID, ZoneView> zones = new ConcurrentHashMap<>();
@@ -37,16 +39,25 @@ public class TenantConfigService {
     private final Map<UUID, ServicePointView> servicePoints = new ConcurrentHashMap<>();
 
     public TenantConfigService(AuditLedgerService auditLedger) {
-        this(auditLedger, null);
+        this(auditLedger, null, null);
+    }
+
+    public TenantConfigService(
+        AuditLedgerService auditLedger,
+        TenantConfigPostgresRepository postgresRepository
+    ) {
+        this(auditLedger, postgresRepository, null);
     }
 
     @Autowired
     public TenantConfigService(
         AuditLedgerService auditLedger,
-        @Autowired(required = false) TenantConfigPostgresRepository postgresRepository
+        @Autowired(required = false) TenantConfigPostgresRepository postgresRepository,
+        @Autowired(required = false) LicenseEnforcementService licenseEnforcement
     ) {
         this.auditLedger = auditLedger;
         this.postgresRepository = postgresRepository;
+        this.licenseEnforcement = licenseEnforcement;
     }
 
     public SiteView createSite(
@@ -54,6 +65,10 @@ public class TenantConfigService {
         String actorId, String traceId
     ) {
         ZoneId.of(ianaTimezone); // validate IANA timezone
+        if (licenseEnforcement != null) {
+            int activeSites = (int) listSites(tenantId).stream().filter(SiteView::active).count();
+            licenseEnforcement.assertCanProvisionSiteForTenant(tenantId, activeSites);
+        }
         UUID publicId = UUID.randomUUID();
         SiteView site = new SiteView(
             seq.getAndIncrement(), publicId, tenantId, code, name,
@@ -123,6 +138,10 @@ public class TenantConfigService {
         ServicePointStatus initialStatus = hardwareType == HardwareType.HEADLESS_HOST
             ? ServicePointStatus.ACTIVE
             : ServicePointStatus.OFFLINE;
+        if (licenseEnforcement != null && initialStatus == ServicePointStatus.ACTIVE) {
+            int activeSps = countActiveServicePointsForTenant(tenantId, site.id());
+            licenseEnforcement.assertCanActivateServicePointForTenant(tenantId, activeSps);
+        }
         ServicePointView sp = new ServicePointView(
             seq.getAndIncrement(), publicId, tenantId, site.id(), zoneId, code,
             Map.copyOf(displayNameI18n), hardwareType, initialStatus,
@@ -145,6 +164,12 @@ public class TenantConfigService {
         ServicePointView existing = requireServicePoint(tenantId, spPublicId);
         if (newStatus == ServicePointStatus.PAUSED && (breakReason == null || breakReason.isBlank())) {
             throw QmsException.badRequest("BREAK_REASON_REQUIRED", "Pausing a counter requires a mandatory break reason (FR-OPR-006)");
+        }
+        boolean becomingActive = (newStatus == ServicePointStatus.ACTIVE || newStatus == ServicePointStatus.IDLE)
+            && (existing.status() != ServicePointStatus.ACTIVE && existing.status() != ServicePointStatus.IDLE);
+        if (licenseEnforcement != null && becomingActive) {
+            int activeSps = countActiveServicePointsForTenant(tenantId, existing.siteId());
+            licenseEnforcement.assertCanActivateServicePointForTenant(tenantId, activeSps);
         }
         ServicePointView updated = new ServicePointView(
             existing.id(), existing.publicId(), existing.tenantId(), existing.siteId(), existing.zoneId(),
@@ -246,6 +271,17 @@ public class TenantConfigService {
             }
         }
         return sites.values().stream().filter(s -> s.tenantId() == tenantId).toList();
+    }
+
+    private int countActiveServicePointsForTenant(long tenantId, long siteId) {
+        if (postgresRepository != null) {
+            postgresRepository.findServicePointsBySite(tenantId, siteId)
+                .forEach(sp -> servicePoints.put(sp.publicId(), sp));
+        }
+        return (int) servicePoints.values().stream()
+            .filter(sp -> sp.tenantId() == tenantId
+                && (sp.status() == ServicePointStatus.ACTIVE || sp.status() == ServicePointStatus.IDLE))
+            .count();
     }
 
     public List<ZoneView> listZones(long tenantId, UUID sitePublicId) {

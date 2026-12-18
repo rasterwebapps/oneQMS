@@ -563,6 +563,78 @@ paths:
         '200':
           description: Batch reconciled
 
+  /admin/license:
+    get:
+      operationId: getLicenseStatus
+      summary: Retrieve active license entitlement, caps, grace state & monotonic watermark (DEC-02, GAP-05)
+      responses:
+        '200':
+          description: License status
+    post:
+      operationId: registerLicense
+      summary: Register signed tenant entitlement caps (PLATFORM_ADMIN only)
+      responses:
+        '200':
+          description: License registered
+
+  /sites/{siteId}/floor-status:
+    get:
+      operationId: getSiteFloorStatus
+      summary: Real-time Manager Floor View counter status, waiting depth & SLA breach state (FR-MGR-001)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Site counter floor statuses
+
+  /sites/{siteId}/chat:
+    get:
+      operationId: listFloorChatMessages
+      summary: List Operator-Manager floor chat messages (FR-OPR-010)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Recent floor chat messages
+    post:
+      operationId: postFloorChatMessage
+      summary: Post Operator-Manager floor chat message (FR-OPR-010)
+      parameters:
+        - name: siteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Message recorded
+
+  /webhooks/deliveries/dlq:
+    get:
+      operationId: listWebhookDlqDeliveries
+      summary: List dead-lettered webhook deliveries for manual replay (INT-WH-004)
+      responses:
+        '200':
+          description: DLQ webhook deliveries
+
+  /webhooks/deliveries/{deliveryId}/replay:
+    post:
+      operationId: replayWebhookDlqDelivery
+      summary: Re-queue a dead-lettered webhook delivery for immediate retry (INT-WH-004)
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: Delivery re-queued
+
 components:
   securitySchemes:
     oauth2Bearer:
