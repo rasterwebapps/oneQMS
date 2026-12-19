@@ -1,0 +1,57 @@
+# Optional Docker Compose Override for Shared QA / Testing Servers
+# Enforces container CPU & memory caps (~5 GiB core stack) so unbounded JVMs cannot OOM co-located services,
+# and disables continuous WAL archiving on ephemeral QA hosts to prevent unbounded WAL growth.
+# Usage:
+#   docker compose -f compose.dm-b.yml -f compose.qa-override.yml --env-file .env up -d
+
+services:
+  postgres:
+    command: ["postgres"]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1G
+
+  valkey:
+    command: ["valkey-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  keycloak:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1280M
+
+  core-api:
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+
+  realtime-gateway:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  frontend:
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  tts-sidecar:
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2G

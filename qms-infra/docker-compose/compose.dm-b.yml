@@ -74,7 +74,7 @@ services:
       - oneqms-net
 
   core-api:
-    image: oneqms/core-api:${QMS_VERSION:-1.0.0}
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/core-api:${QMS_VERSION:-1.0.0}
     restart: unless-stopped
     environment:
       QMS_DB_URL: jdbc:postgresql://postgres:5432/oneqms
@@ -123,7 +123,7 @@ services:
       - oneqms-net
 
   realtime-gateway:
-    image: oneqms/realtime-gateway:${QMS_VERSION:-1.0.0}
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/realtime-gateway:${QMS_VERSION:-1.0.0}
     restart: unless-stopped
     environment:
       QMS_WS_PORT: 8082
@@ -141,7 +141,7 @@ services:
       - oneqms-net
 
   frontend:
-    image: oneqms/frontend:${QMS_VERSION:-1.0.0}
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/frontend:${QMS_VERSION:-1.0.0}
     restart: unless-stopped
     environment:
       QMS_CORE_API_HOST: core-api
@@ -182,7 +182,7 @@ services:
 
   tts-sidecar:
     profiles: ["offline-tts"]
-    image: oneqms/tts-sidecar:${QMS_VERSION:-1.0.0}
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/tts-sidecar:${QMS_VERSION:-1.0.0}
     restart: unless-stopped
     environment:
       QMS_TTS_CACHE_DIR: /var/cache/oneqms-tts
