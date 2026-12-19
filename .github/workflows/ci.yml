@@ -1,0 +1,42 @@
+name: oneQMS CI Security & Quality Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend-and-arch-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Backend Check, AC-14 Route Scanner, License Hygiene & OpenAPI Gate
+        working-directory: qms-backend
+        run: ./gradlew check licenseHygieneCheck openApiContractCheck --no-daemon
+      - name: PostgreSQL 18 RLS & 200-Thread Concurrency Integration Tests
+        working-directory: qms-backend
+        run: ./gradlew :qms-core-api:integrationTest --no-daemon
+
+  frontend-edge-and-qa-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Frontend 6-Language, Zero-CDN & WCAG 2.2 AA Tests
+        run: node --test qms-frontend/libs/qms-i18n/test/*.test.mjs qms-frontend/tests/*.test.mjs
+      - name: Local ESC/POS Device Agent Tests
+        run: node --test qms-device-agent/test/*.test.mjs
+      - name: Offline TTS Sidecar Tests
+        run: python3 -m unittest discover -s qms-tts-sidecar/tests -t qms-tts-sidecar -v
+      - name: Mock HMIS & Banking Host Harness Tests
+        run: node --test qms-infra/qa/mock-host-harness.test.mjs
+      - name: Infra License Hygiene & Bash Syntax Gate
+        run: |
+          bash -n qms-infra/offline-bundle/*.sh qms-infra/scripts/*.sh qms-infra/keycloak/*.sh qms-infra/postgres/*.sh qms-infra/sdks/*.sh qms-frontend/scripts/*.sh qms-device-agent/packaging/build-deb.sh
+          ! grep -RniE 'minio/minio|image:[[:space:]]*redis:' qms-infra/docker-compose qms-infra/helm

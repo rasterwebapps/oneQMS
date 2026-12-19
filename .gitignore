@@ -1,0 +1,151 @@
+# ==============================================================================
+# oneQMS Root .gitignore
+# Covers: qms-backend (Java 25 / Spring Boot 4.2 / Gradle),
+#         qms-frontend (Angular 22 / TypeScript / Playwright),
+#         qms-device-agent (Node.js / DEB / MSI),
+#         qms-tts-sidecar (Python 3.12 / Piper & AI4Bharat ONNX models),
+#         qms-infra (Docker Compose / Helm / Air-Gapped DM-B / CI / SBOMs)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Java, Spring Boot & Gradle (qms-backend/)
+# ------------------------------------------------------------------------------
+.gradle/
+build/
+out/
+bin/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+!**/gradle/wrapper/gradle-wrapper.jar
+*.hprof
+hs_err_pid*
+replay_pid*
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# ------------------------------------------------------------------------------
+# Node.js, Angular 22, TypeScript & Playwright (qms-frontend/, qms-device-agent/)
+# ------------------------------------------------------------------------------
+node_modules/
+dist/
+.angular/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+playwright/.cache/
+blob-report/
+qms-frontend/libs/qms-api-client/src/generated/
+.npm/
+.eslintcache
+.stylelintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Device Agent Installer Outputs (qms-device-agent/packaging/)
+*.deb
+*.msi
+*.wixobj
+*.wixpdb
+
+# ------------------------------------------------------------------------------
+# Python & Offline Neural TTS Sidecar (qms-tts-sidecar/)
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.eggs/
+qms-tts-sidecar/models/
+*.onnx
+*.onnx.json
+.tts-cache/
+
+# ------------------------------------------------------------------------------
+# Environment, Secrets, TLS Certs & Signed Licenses (NEVER COMMIT — AGENTS.md)
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.crt
+*.cer
+*.der
+*.csr
+*.srl
+certs/
+*license*.json
+*.lic
+secrets/
+*.secret
+*.secrets
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+
+# ------------------------------------------------------------------------------
+# Infrastructure, CI/CD, SBOMs, Helm & Local Runtime Data (qms-infra/)
+# ------------------------------------------------------------------------------
+sboms/
+image-digests.env
+backups/
+.local-storage/
+pgdata/
+wal-archive/
+valkey-data/
+seaweedfs-data/
+docker-compose.override.yml
+compose.override.yml
+qms-infra/helm/**/charts/
+qms-infra/helm/**/values-local.yaml
+qms-infra/helm/**/values-*.secret.yaml
+*.tgz
+
+# ------------------------------------------------------------------------------
+# IDEs, Editors, OS & Temporary Files
+# ------------------------------------------------------------------------------
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.factorypath
+.vscode/
+*.code-workspace
+*.swp
+*.swo
+*~
+*.tmp
+*.bak
+.DS_Store
+._*
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.log
+logs/

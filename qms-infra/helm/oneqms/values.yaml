@@ -1,0 +1,44 @@
+ingressHost: qms.example.com
+ingressClassName: nginx
+tlsSecretName: oneqms-tls-cert
+
+secrets:
+  dbCredentials: oneqms-db-credentials
+  s3Credentials: oneqms-s3-credentials
+  cryptoSecrets: oneqms-crypto-secrets
+
+oidc:
+  issuerUri: "https://qms.example.com/auth/realms/oneqms"
+  jwkSetUri: ""
+
+valkey:
+  host: oneqms-valkey
+  port: 6379
+
+coreApi:
+  replicaCount: 2
+  image:
+    repository: oneqms/core-api
+    tag: "1.0.0"
+  transportMode: HTTPS_STRICT
+  storageProvider: S3_COMPATIBLE
+  s3:
+    endpoint: "http://oneqms-seaweedfs:8333"
+    bucket: oneqms-media
+    region: us-east-1
+  audio:
+    sidecarUrl: "http://oneqms-tts-sidecar:5002"
+    sidecarHttpEnabled: "false"
+  corsAllowedOrigins: "https://qms.example.com"
+
+realtimeGateway:
+  replicaCount: 2
+  image:
+    repository: oneqms/realtime-gateway
+    tag: "1.0.0"
+
+web:
+  replicaCount: 2
+  image:
+    repository: oneqms/frontend
+    tag: "1.0.0"

@@ -1,0 +1,21 @@
+{
+  "app.title": "oneQMS",
+  "display.nowCalling": "अभी बुलाया जा रहा है",
+  "display.token": "टोकन",
+  "display.counter": "काउंटर",
+  "display.pleaseProceed": "कृपया जाएं",
+  "display.waiting": "प्रतीक्षा में",
+  "display.emergency": "आपातकालीन सूचना",
+  "display.promoMuted": "कॉल के दौरान विज्ञापन ध्वनि बंद है",
+  "kiosk.welcome": "स्वागत है — सेवा चुनें",
+  "kiosk.selectLanguage": "भाषा चुनें",
+  "kiosk.printTicket": "टोकन प्रिंट करें",
+  "kiosk.checkInAppointment": "अपॉइंटमेंट चेक-इन",
+  "kiosk.printing": "आपका टोकन प्रिंट हो रहा है...",
+  "kiosk.ticketIssued": "आपका टोकन नंबर",
+  "operator.callNext": "अगला बुलाएं",
+  "operator.recall": "पुनः बुलाएं",
+  "operator.complete": "पूर्ण करें",
+  "operator.noShow": "अनुपस्थित",
+  "operator.requestLangChange": "डिस्प्ले भाषा परिवर्तन अनुरोध"
+}

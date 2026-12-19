@@ -1,0 +1,61 @@
+/* 100% Self-Hosted Noto Sans Multi-Script Typography (AC-26 Zero External CDNs) */
+@font-face {
+  font-family: 'Noto Sans QMS';
+  src: url('/assets/fonts/NotoSans-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans QMS';
+  src: url('/assets/fonts/NotoSans-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Tamil QMS';
+  src: url('/assets/fonts/NotoSansTamil-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Devanagari QMS';
+  src: url('/assets/fonts/NotoSansDevanagari-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Malayalam QMS';
+  src: url('/assets/fonts/NotoSansMalayalam-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Telugu QMS';
+  src: url('/assets/fonts/NotoSansTelugu-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Sans Kannada QMS';
+  src: url('/assets/fonts/NotoSansKannada-Regular.ttf') format('truetype');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --qms-font-family: 'Noto Sans QMS', 'Noto Sans Tamil QMS', 'Noto Sans Devanagari QMS',
+    'Noto Sans Malayalam QMS', 'Noto Sans Telugu QMS', 'Noto Sans Kannada QMS',
+    system-ui, -apple-system, sans-serif;
+}
+
+body {
+  font-family: var(--qms-font-family);
+}

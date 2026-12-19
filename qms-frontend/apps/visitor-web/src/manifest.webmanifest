@@ -1,0 +1,9 @@
+{
+  "name": "oneQMS Virtual Queue",
+  "short_name": "oneQMS Queue",
+  "start_url": "/visitor/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "description": "Live zero-install visitor queue tracker and post-service feedback PWA"
+}

@@ -1,0 +1,199 @@
+{
+  "realm": "oneqms",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 600,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "name": "Configure OTP",
+      "providerId": "CONFIGURE_TOTP",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 10
+    },
+    {
+      "alias": "webauthn-register",
+      "name": "Webauthn Register",
+      "providerId": "webauthn-register",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 20
+    }
+  ],
+  "roles": {
+    "realm": [
+      { "name": "PLATFORM_ADMIN" },
+      { "name": "TENANT_ADMIN" },
+      { "name": "SITE_MANAGER" },
+      { "name": "OPERATOR" },
+      { "name": "ANALYST" },
+      { "name": "AUDITOR" },
+      { "name": "API_CLIENT" },
+      { "name": "DEVICE" }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "oneqms-tenant-context",
+      "description": "Emits tenant_id (BIGINT) and acr/amr MFA claims required by oneQMS core-api",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true" },
+      "protocolMappers": [
+        {
+          "name": "tenant-id-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "tenant_id",
+            "claim.name": "tenant_id",
+            "jsonType.label": "long",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "acr-loa-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-acr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "amr-mfa-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.session.note": "amr",
+            "claim.name": "amr",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    { "name": "token:issue", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "token:issue:global", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "token:read", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "token:read:global", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "token:route:global", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "queue:operate", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "queue:operate:proxy", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "appointment:write", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "config:admin", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "report:read", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "report:export", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "display:subscribe", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "device:telemetry", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } },
+    { "name": "pii:read", "protocol": "openid-connect", "attributes": { "include.in.token.scope": "true" } }
+  ],
+  "clients": [
+    {
+      "clientId": "oneqms-console-web",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "http://localhost:8080/console/*",
+        "http://localhost:8080/display/*",
+        "http://localhost:8080/kiosk/*",
+        "https://localhost:8443/console/*",
+        "https://localhost:8443/display/*",
+        "https://localhost:8443/kiosk/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200",
+        "http://localhost:8080",
+        "https://localhost:8443",
+        "+"
+      ],
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "oneqms-tenant-context",
+        "token:issue",
+        "token:read",
+        "queue:operate",
+        "display:subscribe",
+        "report:read"
+      ],
+      "optionalClientScopes": [
+        "token:issue:global",
+        "token:read:global",
+        "token:route:global",
+        "appointment:write",
+        "config:admin",
+        "report:export",
+        "pii:read"
+      ]
+    },
+    {
+      "clientId": "oneqms-device-client",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
+      "defaultClientScopes": [
+        "roles",
+        "oneqms-tenant-context",
+        "token:issue",
+        "token:read",
+        "display:subscribe",
+        "device:telemetry"
+      ]
+    },
+    {
+      "clientId": "oneqms-host-m2m",
+      "description": "Headless HMIS / Banking host application template (DEC-03, private_key_jwt / client_credentials)",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "clientAuthenticatorType": "client-jwt",
+      "attributes": {
+        "use.jwks.url": "false"
+      },
+      "defaultClientScopes": [
+        "roles",
+        "oneqms-tenant-context",
+        "token:issue",
+        "token:read",
+        "appointment:write"
+      ],
+      "optionalClientScopes": [
+        "token:issue:global",
+        "token:read:global",
+        "token:route:global",
+        "queue:operate:proxy",
+        "config:admin",
+        "report:read",
+        "report:export",
+        "pii:read"
+      ]
+    }
+  ]
+}

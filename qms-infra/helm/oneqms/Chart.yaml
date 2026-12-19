@@ -1,0 +1,6 @@
+apiVersion: v2
+name: oneqms
+description: Centralized Multi-Tenant Queue & Token Management Platform (DM-A / DM-D)
+type: application
+version: 0.1.0
+appVersion: "0.1.0-alpha"

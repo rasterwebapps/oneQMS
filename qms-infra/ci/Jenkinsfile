@@ -1,0 +1,326 @@
+// 9-Stage Security-First CI/CD Pipeline for oneQMS (DEV-002, AC-14, AC-24, AC-26)
+// Configure Jenkins Multibranch Pipeline -> Script Path: qms-infra/ci/Jenkinsfile
+// Required Jenkins Credentials (see docs/operations/DEPLOYMENT-AND-RUNBOOK.md):
+//   - oneqms-registry-creds   (Username/Password for OCI registry docker login)
+//   - oneqms-qa-ssh-key       (SSH private key for QA/Testing Docker server deploy)
+//   - oneqms-staging-k6-token (Secret Text Bearer JWT for Staging k6 load gate)
+//   - oneqms-prod-kubeconfig  (Secret File KUBECONFIG for Production Helm rollout)
+pipeline {
+    agent none
+
+    options {
+        timestamps()
+        disableConcurrentBuilds(abortPrevious: true)
+        buildDiscarder(logRotator(numToKeepStr: '30', artifactNumToKeepStr: '10'))
+        timeout(time: 45, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(name: 'AGENT_LABEL', defaultValue: 'oneqms-builder', description: 'Jenkins agent label with Java 25, Node 22, Python 3.12, Docker, Trivy, k6, Helm')
+        string(name: 'OCI_REGISTRY', defaultValue: '', description: 'Target OCI registry host (e.g., harbor.internal or 172.17.1.105:8083). Leave blank to skip registry push.')
+        string(name: 'OCI_NAMESPACE', defaultValue: 'oneqms', description: 'Image namespace/project inside the registry')
+        booleanParam(name: 'DEPLOY_QA', defaultValue: false, description: 'Deploy built images to QA/Testing Docker Compose server on main branch')
+        string(name: 'QA_HOST', defaultValue: '', description: 'QA/Testing server hostname or IP (used when DEPLOY_QA=true)')
+        string(name: 'QA_USER', defaultValue: 'deploy', description: 'SSH user on QA/Testing server')
+        string(name: 'QA_DEPLOY_DIR', defaultValue: '/opt/oneqms', description: 'Deployment directory containing compose.dm-b.yml, compose.qa-override.yml, and .env')
+        booleanParam(name: 'RUN_K6_LOAD_TEST', defaultValue: false, description: 'Run k6 5x RD-1 load gate against Staging on release/* or tags')
+        string(name: 'STAGING_BASE_URL', defaultValue: '', description: 'Staging API base URL (e.g., https://qms-staging.internal/api/v1)')
+        string(name: 'STAGING_SITE_ID', defaultValue: '00000000-0000-0000-0000-000000000001', description: 'Staging site UUID for k6 load test')
+        string(name: 'STAGING_SERVICE_ID', defaultValue: '', description: 'Staging service UUID for k6 load test')
+        string(name: 'STAGING_SERVICE_POINT_ID', defaultValue: '', description: 'Optional Staging service-point UUID for k6 call-next load')
+        string(name: 'K8S_NAMESPACE', defaultValue: 'oneqms', description: 'Kubernetes namespace for Production Helm rollout')
+        string(name: 'HELM_RELEASE', defaultValue: 'oneqms', description: 'Helm release name for Production rollout')
+    }
+
+    environment {
+        DOCKER_BUILDKIT = '1'
+        QMS_GIT_SHA     = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(8) : 'dev'}"
+        QMS_VERSION     = "${env.TAG_NAME ? env.TAG_NAME.replaceFirst('^v', '') : "1.0.${env.BUILD_NUMBER}-${QMS_GIT_SHA}"}"
+        REG_HOST        = "${params.OCI_REGISTRY ? params.OCI_REGISTRY.trim() : ''}"
+        REG_NAMESPACE   = "${params.OCI_NAMESPACE ? params.OCI_NAMESPACE.trim() : 'oneqms'}"
+        IMAGE_PREFIX    = "${REG_HOST ? "${REG_HOST}/${REG_NAMESPACE}" : REG_NAMESPACE}"
+        TARGET_QA_HOST  = "${params.QA_HOST ? params.QA_HOST.trim() : ''}"
+        TARGET_QA_USER  = "${params.QA_USER ? params.QA_USER.trim() : 'deploy'}"
+        TARGET_QA_DIR   = "${params.QA_DEPLOY_DIR ? params.QA_DEPLOY_DIR.trim() : '/opt/oneqms'}"
+        K6_BASE_URL     = "${params.STAGING_BASE_URL ? params.STAGING_BASE_URL.trim() : ''}"
+        K6_SITE_ID      = "${params.STAGING_SITE_ID ? params.STAGING_SITE_ID.trim() : '00000000-0000-0000-0000-000000000001'}"
+        K6_SERVICE_ID   = "${params.STAGING_SERVICE_ID ? params.STAGING_SERVICE_ID.trim() : ''}"
+        K6_SP_ID        = "${params.STAGING_SERVICE_POINT_ID ? params.STAGING_SERVICE_POINT_ID.trim() : ''}"
+        PROD_NAMESPACE  = "${params.K8S_NAMESPACE ? params.K8S_NAMESPACE.trim() : 'oneqms'}"
+        PROD_RELEASE    = "${params.HELM_RELEASE ? params.HELM_RELEASE.trim() : 'oneqms'}"
+    }
+
+    stages {
+        stage('1. Checkout & Toolchain Verification') {
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                sh '''
+                  set -euo pipefail
+                  echo "Building oneQMS version=${QMS_VERSION} (branch=${BRANCH_NAME:-local}, prefix=${IMAGE_PREFIX})"
+                  java -version
+                  node -v
+                  python3 --version
+                  docker version --format 'Docker Client={{.Client.Version}} Server={{.Server.Version}}'
+                  docker buildx version
+                '''
+            }
+        }
+
+        stage('2-4. Verification Gates (Backend, Integration & Frontend/Edge)') {
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            parallel {
+                stage('2-3. Backend Build, ArchUnit, AC-14, OpenAPI & PostgreSQL 18 IT') {
+                    // Runs unit/arch checks then Testcontainers IT sequentially in one Gradle workspace to avoid build-dir locks
+                    steps {
+                        dir('qms-backend') {
+                            sh '''
+                              set -euo pipefail
+                              ./gradlew check licenseHygieneCheck openApiContractCheck --no-daemon
+                              ./gradlew :qms-core-api:integrationTest --no-daemon
+                            '''
+                        }
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: true, testResults: 'qms-backend/**/build/test-results/**/*.xml'
+                        }
+                    }
+                }
+
+                stage('4. Frontend, WCAG, Device Agent, TTS, Harness & Infra Hygiene') {
+                    steps {
+                        sh '''
+                          set -euo pipefail
+                          node --test qms-frontend/libs/qms-i18n/test/*.test.mjs qms-frontend/tests/*.test.mjs
+                          node --test qms-device-agent/test/*.test.mjs
+                          python3 -m unittest discover -s qms-tts-sidecar/tests -t qms-tts-sidecar -v
+                          node --test qms-infra/qa/mock-host-harness.test.mjs
+                          bash -n qms-infra/offline-bundle/*.sh qms-infra/scripts/*.sh qms-infra/keycloak/*.sh qms-infra/postgres/*.sh qms-infra/sdks/*.sh qms-frontend/scripts/*.sh qms-device-agent/packaging/build-deb.sh
+                          ! grep -RniE 'minio/minio|image:[[:space:]]*redis:' qms-infra/docker-compose qms-infra/helm
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('5. OCI Image Build, Non-Root Check, Trivy Zero-Critical CVE & SBOM') {
+            when {
+                anyOf {
+                    branch 'main'
+                    branch 'release/*'
+                    buildingTag()
+                }
+            }
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                sh '''
+                  set -euo pipefail
+                  docker build -f qms-backend/Dockerfile.core-api -t "${IMAGE_PREFIX}/core-api:${QMS_VERSION}" qms-backend
+                  docker build -f qms-backend/Dockerfile.realtime-gateway -t "${IMAGE_PREFIX}/realtime-gateway:${QMS_VERSION}" qms-backend
+                  docker build -f qms-frontend/Dockerfile -t "${IMAGE_PREFIX}/frontend:${QMS_VERSION}" qms-frontend
+                  docker build -f qms-tts-sidecar/Dockerfile -t "${IMAGE_PREFIX}/tts-sidecar:${QMS_VERSION}" qms-tts-sidecar
+
+                  mkdir -p sboms
+                  for img in core-api realtime-gateway frontend tts-sidecar; do
+                    FULL="${IMAGE_PREFIX}/${img}:${QMS_VERSION}"
+                    USER_CFG="$(docker inspect --format '{{.Config.User}}' "${FULL}")"
+                    echo "Verifying non-root user on ${FULL}: '${USER_CFG}'"
+                    if [ -z "${USER_CFG}" ] || [ "${USER_CFG}" = "root" ] || [ "${USER_CFG}" = "0" ]; then
+                      echo "FAIL: Image ${FULL} must run as a non-root user!"
+                      exit 1
+                    fi
+
+                    trivy image --exit-code 1 --severity CRITICAL "${FULL}"
+                    trivy image --format cyclonedx --output "sboms/sbom-${img}-${QMS_VERSION}.json" "${FULL}"
+                  done
+                '''
+                archiveArtifacts artifacts: 'sboms/*.json', fingerprint: true
+            }
+        }
+
+        stage('6. Push Verified OCI Images & Record Immutable Digests') {
+            when {
+                allOf {
+                    expression { return params.OCI_REGISTRY?.trim() }
+                    anyOf {
+                        branch 'main'
+                        branch 'release/*'
+                        buildingTag()
+                    }
+                }
+            }
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'oneqms-registry-creds', usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
+                    sh '''
+                      set -euo pipefail
+                      echo "${REG_PASS}" | docker login "${REG_HOST}" -u "${REG_USER}" --password-stdin
+                      trap 'docker logout "${REG_HOST}" >/dev/null 2>&1 || true' EXIT
+
+                      : > image-digests.env
+                      for img in core-api realtime-gateway frontend tts-sidecar; do
+                        FULL="${IMAGE_PREFIX}/${img}:${QMS_VERSION}"
+                        docker push "${FULL}"
+                        DIGEST="$(docker inspect --format '{{index .RepoDigests 0}}' "${FULL}")"
+                        KEY="$(echo "${img}" | tr 'a-z-' 'A-Z_')_DIGEST"
+                        echo "${KEY}=${DIGEST}" >> image-digests.env
+                      done
+                      cat image-digests.env
+                    '''
+                }
+                archiveArtifacts artifacts: 'image-digests.env', fingerprint: true
+            }
+        }
+
+        stage('7. Automated QA / Testing Server Rollout (Docker Compose)') {
+            when {
+                allOf {
+                    branch 'main'
+                    expression { return params.DEPLOY_QA && params.QA_HOST?.trim() && params.OCI_REGISTRY?.trim() }
+                }
+            }
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                sshagent(credentials: ['oneqms-qa-ssh-key']) {
+                    sh '''
+                      set -euo pipefail
+                      ssh -o StrictHostKeyChecking=accept-new "${TARGET_QA_USER}@${TARGET_QA_HOST}" \
+                        bash -s -- "${TARGET_QA_DIR}" "${IMAGE_PREFIX}" "${QMS_VERSION}" <<'REMOTE_EOF'
+                        set -euo pipefail
+                        DEPLOY_DIR="$1"
+                        IMG_PREFIX="$2"
+                        VERSION="$3"
+                        cd "${DEPLOY_DIR}"
+
+                        if grep -q '^QMS_VERSION=' .env; then
+                          sed -i "s|^QMS_VERSION=.*|QMS_VERSION=${VERSION}|" .env
+                        else
+                          echo "QMS_VERSION=${VERSION}" >> .env
+                        fi
+                        if grep -q '^QMS_IMAGE_PREFIX=' .env; then
+                          sed -i "s|^QMS_IMAGE_PREFIX=.*|QMS_IMAGE_PREFIX=${IMG_PREFIX}|" .env
+                        else
+                          echo "QMS_IMAGE_PREFIX=${IMG_PREFIX}" >> .env
+                        fi
+
+                        COMPOSE_ARGS=(-f compose.dm-b.yml)
+                        if [ -f compose.qa-override.yml ]; then
+                          COMPOSE_ARGS+=(-f compose.qa-override.yml)
+                        fi
+
+                        docker compose "${COMPOSE_ARGS[@]}" --env-file .env pull
+                        docker compose "${COMPOSE_ARGS[@]}" --env-file .env up -d --remove-orphans
+
+                        set -a && . ./.env && set +a
+                        HTTP_PORT="${QMS_HTTP_PORT:-8080}"
+                        HTTPS_PORT="${QMS_HTTPS_PORT:-8443}"
+                        for i in $(seq 1 30); do
+                          if curl -fsS "http://127.0.0.1:${HTTP_PORT}/healthz" >/dev/null && \
+                             (curl -fsS -k "https://127.0.0.1:${HTTPS_PORT}/api/v1/health/live" >/dev/null || \
+                              curl -fsS "http://127.0.0.1:${HTTP_PORT}/api/v1/health/live" >/dev/null); then
+                            echo "PASS: QA deployment (${IMG_PREFIX}:${VERSION}) is healthy."
+                            exit 0
+                          fi
+                          sleep 3
+                        done
+                        echo "FAIL: QA deployment did not pass health checks in time."
+                        docker compose "${COMPOSE_ARGS[@]}" logs --tail=80 core-api
+                        exit 1
+REMOTE_EOF
+                    '''
+                }
+            }
+        }
+
+        stage('8. Staging k6 5x RD-1 Load Gate & Release Packaging') {
+            when {
+                anyOf {
+                    branch 'release/*'
+                    buildingTag()
+                }
+            }
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                script {
+                    if (params.RUN_K6_LOAD_TEST) {
+                        if (!params.STAGING_BASE_URL?.trim() || !params.STAGING_SERVICE_ID?.trim()) {
+                            error('RUN_K6_LOAD_TEST=true requires STAGING_BASE_URL and STAGING_SERVICE_ID parameters.')
+                        }
+                        withCredentials([string(credentialsId: 'oneqms-staging-k6-token', variable: 'K6_TOKEN')]) {
+                            // Do not pass --vus/--duration because k6-rd1-5x-load.js defines options.scenarios
+                            sh '''
+                              set -euo pipefail
+                              k6 run \
+                                -e "QMS_BASE_URL=${K6_BASE_URL}" \
+                                -e "QMS_BEARER_TOKEN=${K6_TOKEN}" \
+                                -e "QMS_SITE_ID=${K6_SITE_ID}" \
+                                -e "QMS_SERVICE_ID=${K6_SERVICE_ID}" \
+                                -e "QMS_SERVICE_POINT_ID=${K6_SP_ID}" \
+                                qms-infra/qa/k6-rd1-5x-load.js
+                            '''
+                        }
+                    } else {
+                        echo 'Skipping Staging k6 load gate (set RUN_K6_LOAD_TEST=true when targeting dedicated Staging).'
+                    }
+
+                    if (env.TAG_NAME) {
+                        sh '''
+                          set -euo pipefail
+                          bash qms-infra/offline-bundle/pack-airgapped-bundle.sh "${QMS_VERSION}" "./dist/oneqms-dm-b-${QMS_VERSION}"
+                          bash qms-device-agent/packaging/build-deb.sh "${QMS_VERSION}" all
+                        '''
+                        archiveArtifacts artifacts: "dist/oneqms-dm-b-${QMS_VERSION}/SHA256SUMS.txt,qms-device-agent/dist/*.deb", fingerprint: true
+                    }
+                }
+            }
+        }
+
+        stage('9a. Production Rollout Approval') {
+            when {
+                allOf {
+                    buildingTag()
+                    expression { return params.OCI_REGISTRY?.trim() }
+                }
+            }
+            // Intentionally runs with agent none so approval wait never locks a Jenkins executor
+            steps {
+                timeout(time: 24, unit: 'HOURS') {
+                    input message: "Promote verified oneQMS ${QMS_VERSION} (${IMAGE_PREFIX}) to Production?",
+                          ok: 'Promote to Production'
+                }
+            }
+        }
+
+        stage('9b. Production Rollout (Helm DM-A / DM-D)') {
+            when {
+                allOf {
+                    buildingTag()
+                    expression { return params.OCI_REGISTRY?.trim() }
+                }
+            }
+            agent { label "${params.AGENT_LABEL ?: 'oneqms-builder'}" }
+            steps {
+                withCredentials([file(credentialsId: 'oneqms-prod-kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh '''
+                      set -euo pipefail
+                      helm upgrade --install "${PROD_RELEASE}" qms-infra/helm/oneqms \
+                        --namespace "${PROD_NAMESPACE}" --create-namespace \
+                        --set "coreApi.image.repository=${IMAGE_PREFIX}/core-api" \
+                        --set "coreApi.image.tag=${QMS_VERSION}" \
+                        --set "realtimeGateway.image.repository=${IMAGE_PREFIX}/realtime-gateway" \
+                        --set "realtimeGateway.image.tag=${QMS_VERSION}" \
+                        --set "web.image.repository=${IMAGE_PREFIX}/frontend" \
+                        --set "web.image.tag=${QMS_VERSION}" \
+                        --atomic --wait --timeout 10m
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            echo "oneQMS pipeline finished: version=${QMS_VERSION}, result=${currentBuild.currentResult}"
+        }
+    }
+}

@@ -1,0 +1,217 @@
+# On-Premise / Closed-LAN Production Template (DM-B) & Testing Server Full Stack
+# Single Codebase (DEC-01): Identical OCI images as Cloud SaaS (DM-A), configured via env vars.
+# 100% Permissive Stack: PostgreSQL 18, Valkey (BSD-3-Clause), Keycloak (Apache 2.0), Local Volume or SeaweedFS (Apache 2.0).
+# Optional profiles: `--profile ha-s3` (SeaweedFS), `--profile offline-tts` (Piper + AI4Bharat Indic-TTS).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=replica"
+      - "-c"
+      - "archive_mode=on"
+      - "-c"
+      - "archive_timeout=300"
+      - "-c"
+      - "archive_command=test ! -f /var/lib/postgresql/wal_archive/%f && cp %p /var/lib/postgresql/wal_archive/%f"
+    environment:
+      POSTGRES_DB: oneqms
+      POSTGRES_USER: ${QMS_FLYWAY_USER:-oneqms}
+      POSTGRES_PASSWORD: ${QMS_DB_PASSWORD:?Set QMS_DB_PASSWORD}
+      QMS_APP_DB_USER: ${QMS_APP_DB_USER:-oneqms_app}
+      QMS_APP_DB_PASSWORD: ${QMS_APP_DB_PASSWORD:?Set QMS_APP_DB_PASSWORD}
+    volumes:
+      - oneqms_pgdata:/var/lib/postgresql
+      - oneqms_wal_archive:/var/lib/postgresql/wal_archive
+      - ${QMS_PG_INIT_DIR:-../postgres}:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${QMS_FLYWAY_USER:-oneqms} -d oneqms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1.4
+    restart: unless-stopped
+    command: ["start", "--import-realm", "--http-enabled=true", "--hostname-strict=false", "--health-enabled=true"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${QMS_FLYWAY_USER:-oneqms}
+      KC_DB_PASSWORD: ${QMS_DB_PASSWORD:?Set QMS_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER:?Set KC_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD:?Set KC_ADMIN_PASSWORD}
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_RELATIVE_PATH: /auth
+    volumes:
+      - ${QMS_KEYCLOAK_REALM_FILE:-../keycloak/oneqms-realm.json}:/opt/keycloak/data/import/oneqms-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q 'UP' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    networks:
+      - oneqms-net
+
+  core-api:
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/core-api:${QMS_VERSION:-1.0.0}
+    restart: unless-stopped
+    environment:
+      QMS_DB_URL: jdbc:postgresql://postgres:5432/oneqms
+      # Non-superuser NOBYPASSRLS runtime DB user enforces AC-10 PostgreSQL RLS on every query
+      QMS_DB_USER: ${QMS_APP_DB_USER:-oneqms_app}
+      QMS_DB_PASSWORD: ${QMS_APP_DB_PASSWORD:?Set QMS_APP_DB_PASSWORD}
+      # Flyway migration owner runs V001..V013 and grants privileges to qms_app
+      QMS_FLYWAY_USER: ${QMS_FLYWAY_USER:-oneqms}
+      QMS_FLYWAY_PASSWORD: ${QMS_DB_PASSWORD:?Set QMS_DB_PASSWORD}
+      QMS_OIDC_ISSUER_URI: ${QMS_OIDC_ISSUER_URI:-https://${QMS_LAN_HOST:-qms.local}/auth/realms/oneqms}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${QMS_OIDC_JWK_SET_URI:-http://keycloak:8080/auth/realms/oneqms/protocol/openid-connect/certs}
+      QMS_PHASE4_ENABLED: ${QMS_PHASE4_ENABLED:-false}
+      QMS_STORAGE_PROVIDER: ${QMS_STORAGE_PROVIDER:-LOCAL_VOLUME}
+      QMS_STORAGE_LOCAL_ROOT: /var/lib/oneqms/storage
+      QMS_STORAGE_S3_ENDPOINT: ${QMS_STORAGE_S3_ENDPOINT:-http://seaweedfs:8333}
+      QMS_STORAGE_S3_BUCKET: ${QMS_STORAGE_S3_BUCKET:-oneqms-media}
+      QMS_STORAGE_S3_REGION: ${QMS_STORAGE_S3_REGION:-us-east-1}
+      QMS_STORAGE_S3_ACCESS_KEY: ${QMS_STORAGE_S3_ACCESS_KEY:-}
+      QMS_STORAGE_S3_SECRET_KEY: ${QMS_STORAGE_S3_SECRET_KEY:-}
+      QMS_TTS_SIDECAR_URL: ${QMS_TTS_SIDECAR_URL:-http://tts-sidecar:5002}
+      QMS_AUDIO_SIDECAR_HTTP_ENABLED: ${QMS_AUDIO_SIDECAR_HTTP_ENABLED:-true}
+      QMS_TRANSPORT_MODE: ${QMS_TRANSPORT_MODE:-HTTPS_STRICT}
+      QMS_VALKEY_HOST: valkey
+      QMS_VALKEY_PORT: 6379
+      QMS_PRIVACY_PII_MASTER_KEY: ${QMS_PRIVACY_PII_MASTER_KEY:?Set QMS_PRIVACY_PII_MASTER_KEY (32+ bytes)}
+      ONEQMS_VISITOR_QR_ROTATING_SECRET: ${ONEQMS_VISITOR_QR_ROTATING_SECRET:?Set ONEQMS_VISITOR_QR_ROTATING_SECRET}
+      ONEQMS_VISITOR_PASS_SIGNING_SECRET: ${ONEQMS_VISITOR_PASS_SIGNING_SECRET:?Set ONEQMS_VISITOR_PASS_SIGNING_SECRET}
+      QMS_WEBHOOKS_ALLOW_LAN_DM_B: ${QMS_WEBHOOKS_ALLOW_LAN_DM_B:-false}
+      QMS_WEBHOOKS_ALLOWED_LAN_HOSTS: ${QMS_WEBHOOKS_ALLOWED_LAN_HOSTS:-}
+      QMS_CORS_ALLOWED_ORIGINS: ${QMS_CORS_ALLOWED_ORIGINS:-https://${QMS_LAN_HOST:-qms.local},http://localhost:8080}
+    volumes:
+      - oneqms_media:/var/lib/oneqms/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  realtime-gateway:
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/realtime-gateway:${QMS_VERSION:-1.0.0}
+    restart: unless-stopped
+    environment:
+      QMS_WS_PORT: 8082
+      QMS_VALKEY_HOST: valkey
+      QMS_VALKEY_PORT: 6379
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oneqms-net
+
+  frontend:
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/frontend:${QMS_VERSION:-1.0.0}
+    restart: unless-stopped
+    environment:
+      QMS_CORE_API_HOST: core-api
+      QMS_CORE_API_PORT: 8080
+      QMS_REALTIME_GATEWAY_HOST: realtime-gateway
+      QMS_REALTIME_GATEWAY_PORT: 8082
+      QMS_KEYCLOAK_HOST: keycloak
+      QMS_KEYCLOAK_PORT: 8080
+    ports:
+      - "${QMS_HTTP_PORT:-8080}:8080"
+      - "${QMS_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ${QMS_CERTS_DIR:-../certs}:/etc/nginx/certs:ro
+    depends_on:
+      core-api:
+        condition: service_healthy
+      realtime-gateway:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    networks:
+      - oneqms-net
+
+  seaweedfs:
+    profiles: ["ha-s3"]
+    image: chrislusf/seaweedfs:3.85
+    restart: unless-stopped
+    command: ["server", "-s3", "-s3.port=8333", "-dir=/data"]
+    volumes:
+      - oneqms_seaweedfs:/data
+    networks:
+      - oneqms-net
+
+  tts-sidecar:
+    profiles: ["offline-tts"]
+    image: ${QMS_IMAGE_PREFIX:-oneqms}/tts-sidecar:${QMS_VERSION:-1.0.0}
+    restart: unless-stopped
+    environment:
+      QMS_TTS_CACHE_DIR: /var/cache/oneqms-tts
+      QMS_TTS_MODELS_DIR: /models
+      QMS_TTS_MAX_LOADED_MODELS: 2
+    volumes:
+      - oneqms_tts_cache:/var/cache/oneqms-tts
+      - ${QMS_TTS_MODELS_HOST_DIR:-oneqms_tts_models}:/models
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:5002/health\", timeout=2)'"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+    networks:
+      - oneqms-net
+
+networks:
+  oneqms-net:
+    name: oneqms-net
+
+volumes:
+  oneqms_pgdata:
+  oneqms_wal_archive:
+  oneqms_media:
+  oneqms_seaweedfs:
+  oneqms_tts_cache:
+  oneqms_tts_models:

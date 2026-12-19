@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oneqms.gatewayName" . }}
+  labels:
+    app: {{ include "oneqms.gatewayName" . }}
+spec:
+  replicas: {{ .Values.realtimeGateway.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "oneqms.gatewayName" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "oneqms.gatewayName" . }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: realtime-gateway
+          image: "{{ .Values.realtimeGateway.image.repository }}:{{ .Values.realtimeGateway.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+              name: ws
+          env:
+            - name: QMS_WS_PORT
+              value: "8082"
+            - name: QMS_VALKEY_HOST
+              value: "{{ .Values.valkey.host }}"
+            - name: QMS_VALKEY_PORT
+              value: "{{ .Values.valkey.port }}"
+          volumeMounts:
+            - name: tmp-dir
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp-dir
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "oneqms.webName" . }}
+  labels:
+    app: {{ include "oneqms.webName" . }}
+spec:
+  replicas: {{ .Values.web.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "oneqms.webName" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "oneqms.webName" . }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+      containers:
+        - name: web
+          image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: QMS_CORE_API_HOST
+              value: "{{ include "oneqms.coreApiName" . }}"
+            - name: QMS_CORE_API_PORT
+              value: "8080"
+            - name: QMS_REALTIME_GATEWAY_HOST
+              value: "{{ include "oneqms.gatewayName" . }}"
+            - name: QMS_REALTIME_GATEWAY_PORT
+              value: "8082"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

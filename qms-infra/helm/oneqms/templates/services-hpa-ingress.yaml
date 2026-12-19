@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oneqms.coreApiName" . }}
+spec:
+  selector:
+    app: {{ include "oneqms.coreApiName" . }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oneqms.gatewayName" . }}
+spec:
+  selector:
+    app: {{ include "oneqms.gatewayName" . }}
+  ports:
+    - name: ws
+      port: 8082
+      targetPort: 8082
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "oneqms.webName" . }}
+spec:
+  selector:
+    app: {{ include "oneqms.webName" . }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "oneqms.coreApiName" . }}-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "oneqms.coreApiName" . }}
+  minReplicas: {{ .Values.coreApi.replicaCount }}
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "oneqms.fullname" . }}-ingress
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/hsts: "true"
+    nginx.ingress.kubernetes.io/hsts-max-age: "31536000"
+    nginx.ingress.kubernetes.io/hsts-include-subdomains: "true"
+spec:
+  ingressClassName: {{ .Values.ingressClassName | default "nginx" }}
+  tls:
+    - hosts:
+        - "{{ .Values.ingressHost | default "qms.example.com" }}"
+      secretName: {{ .Values.tlsSecretName | default "oneqms-tls-cert" }}
+  rules:
+    - host: "{{ .Values.ingressHost | default "qms.example.com" }}"
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "oneqms.coreApiName" . }}
+                port:
+                  number: 8080
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "oneqms.gatewayName" . }}
+                port:
+                  number: 8082
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "oneqms.webName" . }}
+                port:
+                  number: 80
